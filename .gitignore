@@ -17,3 +17,5 @@ datasets/cache/*
 .vercel/
 .env
 .env.local
+
+.vercel

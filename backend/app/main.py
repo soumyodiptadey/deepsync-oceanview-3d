@@ -2,11 +2,15 @@
 DEEPSYNC - OceanView 3D FastAPI Service
 Exposes INCOIS ERDDAP dataset discovery, bounded 3D ocean subsetting,
 current velocity fields, Argo float & autonomous glider observations,
-and model-vs-observation comparison analytics.
+model-vs-observation comparison analytics, and SPA static serving when built.
 """
+
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.routers import analytics, datasets, model, observations
 
@@ -40,3 +44,22 @@ def health_check():
         "service": "deepsync-oceanview3d-api",
         "version": "2.0.0",
     }
+
+
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+if FRONTEND_DIST.exists() and (FRONTEND_DIST / "index.html").exists():
+    assets_dir = FRONTEND_DIST / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        if full_path.startswith("api/"):
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=404, detail="API route not found")
+        candidate = (FRONTEND_DIST / full_path).resolve()
+        if full_path and candidate.is_file() and FRONTEND_DIST in candidate.parents:
+            return FileResponse(candidate)
+        return FileResponse(FRONTEND_DIST / "index.html")

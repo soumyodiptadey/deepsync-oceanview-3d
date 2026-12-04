@@ -4,14 +4,11 @@
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.py": {
-      "includeFiles": "{backend/**,datasets/metadata/**,datasets/seed_cache/**,data_schemas/**}",
+      "includeFiles": "{backend/**,datasets/metadata/**,datasets/seed_cache/**,data_schemas/**,frontend/dist/**}",
       "excludeFiles": "{backend/.venv/**,backend/tests/**,backend/**/__pycache__/**,datasets/cache/**}"
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.py" },
-    { "source": "/docs", "destination": "/api/index.py" },
-    { "source": "/openapi.json", "destination": "/api/index.py" },
     { "source": "/((?!api/|docs|openapi\\.json|assets/).*)", "destination": "/index.html" }
   ]
 }

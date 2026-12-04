@@ -37,7 +37,7 @@ function StatCard({ label, value, icon }: { label: string; value: string; icon: 
         <span className="text-[9px] font-semibold uppercase tracking-[0.06em]">{label}</span>
         {icon}
       </div>
-      <p className="truncate font-mono text-[12px] font-semibold tabular-nums text-white">{value}</p>
+      <p className="truncate font-mono text-[11px] font-semibold tabular-nums text-white">{value}</p>
     </div>
   );
 }

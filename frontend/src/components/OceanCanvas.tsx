@@ -519,7 +519,7 @@ function CurrentParticles({
 }
 
 const CAMERA_POSITIONS: Record<CameraPreset, [number, number, number]> = {
-  '3d': [1.8, 7.3, 11.4],
+  '3d': [1.0, 7.3, 11.6],
   top: [0, 12.8, 0.01],
   side: [0, 0.4, 12.2]
 };

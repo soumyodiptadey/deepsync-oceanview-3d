@@ -69,14 +69,14 @@ def _load_floats_and_grid(dataset_id: str, variable: str, at_depth: float, bbox:
 def _extract_profile_for_kind(
     profile: List[DepthProfilePoint], var_kind: VariableKind
 ) -> List[Tuple[float, float]]:
-    """Return sorted (depth, value) pairs that genuinely represent `var_kind`."""
+    """Return sorted (depth, value) pairs that genuinely represent `var_kind` within physical bounds."""
     pairs: List[Tuple[float, float]] = []
     for p in profile:
         if var_kind == VariableKind.salinity:
-            if p.salinity is not None and math.isfinite(p.salinity):
+            if p.salinity is not None and math.isfinite(p.salinity) and 28.0 <= p.salinity <= 40.5:
                 pairs.append((float(p.depth), float(p.salinity)))
         else:
-            if math.isfinite(p.observation):
+            if math.isfinite(p.observation) and -2.0 <= p.observation <= 36.0:
                 pairs.append((float(p.depth), float(p.observation)))
     pairs.sort(key=lambda item: item[0])
     return pairs

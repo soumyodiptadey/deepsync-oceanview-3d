@@ -208,6 +208,10 @@ export default function App() {
   }, [bbox, variable]);
 
   useEffect(() => {
+    setProbedPoint(null);
+  }, [variable, deferredDepth, bbox, timeOffset]);
+
+  useEffect(() => {
     if (!selectedDataset || selectedDataset.kind !== 'grid' || !variable) {
       setGridData(null);
       return;
@@ -546,7 +550,7 @@ export default function App() {
               </div>
 
               {/* Mobile/Tablet Floating Sheet Triggers (< lg) */}
-              <div className="absolute right-3.5 bottom-3.5 flex gap-1.5 sm:bottom-[68px] lg:hidden">
+              <div className="absolute bottom-[54px] right-3.5 flex gap-1.5 sm:bottom-[72px] lg:hidden">
                 <button
                   onClick={() => setMobileSheet((s) => (s === 'controls' ? 'none' : 'controls'))}
                   className="ios-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-white"

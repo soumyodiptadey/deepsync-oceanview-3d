@@ -372,7 +372,7 @@ export default function App() {
         onTogglePercentileClip={() => setPercentileClip((v) => !v)}
       />
 
-      {activeTab === 'compare' ? (
+      {activeTab === 'compare' && (
         <CompareView
           datasets={datasets}
           datasetId={datasetId}
@@ -389,7 +389,8 @@ export default function App() {
             setActiveTab('explore');
           }}
         />
-      ) : activeTab === 'catalog' ? (
+      )}
+      {activeTab === 'catalog' && (
         <CatalogView
           datasets={datasets}
           activeDatasetId={datasetId}
@@ -398,8 +399,14 @@ export default function App() {
             setActiveTab('explore');
           }}
         />
-      ) : (
-        <div className="relative flex min-h-0 flex-1 gap-3 p-2.5 pb-16 md:p-3 md:pb-3">
+      )}
+      <div
+        className={
+          activeTab === 'explore'
+            ? 'relative flex min-h-0 flex-1 gap-3 p-2.5 pb-16 md:p-3 md:pb-3'
+            : 'hidden'
+        }
+      >
           {/* Desktop Left Sidebar */}
           <div className="hidden lg:flex">
             <LeftSidebar
@@ -714,7 +721,6 @@ export default function App() {
             </div>
           )}
         </div>
-      )}
 
       {/* Mobile Native iOS Bottom Tab Bar (< md) */}
       <nav

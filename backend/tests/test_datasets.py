@@ -90,6 +90,36 @@ class DatasetCatalogTests(unittest.TestCase):
         self.assertEqual(batch.status_code, 200)
         self.assertGreater(len(batch.json()["comparisons"]), 0)
 
+    def test_salinity_compare_stays_in_salinity_units(self):
+        sal_batch = self.client.post(
+            "/api/v1/analytics/batch-compare",
+            json={
+                "dataset_id": "incois_argo_10d_VAM",
+                "variable": "SAL",
+                "at_depth": 500,
+                "bbox": {"north": 22, "south": 4, "east": 92, "west": 60},
+                "time_offset": 0,
+            },
+        )
+        self.assertEqual(sal_batch.status_code, 200)
+        data = sal_batch.json()
+        self.assertLess(data["rmse"], 3.0)
+        if data["comparisons"]:
+            fid = data["comparisons"][0]["float_id"]
+            single = self.client.post(
+                "/api/v1/analytics/compare",
+                json={
+                    "float_id": fid,
+                    "at_depth": 500,
+                    "variable": "SAL",
+                    "dataset_id": "incois_argo_10d_VAM",
+                    "bbox": {"north": 22, "south": 4, "east": 92, "west": 60},
+                },
+            )
+            self.assertEqual(single.status_code, 200)
+            matched = single.json()["matched_profile"]
+            self.assertTrue(all(30.0 <= p["model"] <= 39.0 for p in matched))
+
 
 if __name__ == "__main__":
     unittest.main()

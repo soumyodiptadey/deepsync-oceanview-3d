@@ -25,50 +25,47 @@ export default function TimelineBar({
     if (!trackRef.current || count <= 1) return;
     const rect = trackRef.current.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    const idx = Math.round(ratio * (count - 1));
-    onSelectStep(idx);
+    onSelectStep(Math.round(ratio * (count - 1)));
   };
 
   return (
-    <div className="ocean-panel flex h-[92px] shrink-0 items-center gap-4 rounded-2xl px-4 py-3">
+    <div className="ios-glass flex h-[76px] shrink-0 items-center gap-3.5 rounded-[22px] px-4 py-2.5">
       <button
         aria-label={isPlaying ? 'Pause timeline' : 'Play timeline'}
         onClick={onTogglePlay}
-        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-sky-400 to-cyan-500 text-white shadow-lg shadow-sky-500/20"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ios-blue text-white shadow-[0_4px_14px_rgba(10,132,255,0.45)]"
       >
         {isPlaying ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
       </button>
       <div className="min-w-0 flex-1">
-        <div className="mb-2 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarDays size={12} className="text-sky-400" />
-            <span className="text-[8px] font-bold tracking-[0.16em] text-slate-500">
-              TEMPORAL NAVIGATION · SLICE T-{count - 1 - activeStepIndex}
+        <div className="mb-1.5 flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <CalendarDays size={12} className="text-ios-cyan" />
+            <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+              Temporal Slice · T-{count - 1 - activeStepIndex}
             </span>
           </div>
-          <span className="rounded-md border border-sky-400/15 bg-sky-400/[0.07] px-2 py-0.5 font-mono text-[8px] text-sky-300">
+          <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[9px] text-ios-cyan">
             {days[activeStepIndex] ?? 'Latest'}
           </span>
         </div>
         <div className="relative">
-          <div className="mb-1.5 flex justify-between text-[8px]">
+          <div className="mb-1 flex justify-between text-[9px]">
             {days.map((day, index) => (
               <button
                 key={`${day}-${index}`}
                 onClick={() => onSelectStep(index)}
                 className={
-                  index === activeStepIndex
-                    ? 'font-semibold text-cyan-200'
-                    : 'text-slate-600 hover:text-slate-300'
+                  index === activeStepIndex ? 'font-semibold text-white' : 'text-slate-500 hover:text-slate-300'
                 }
               >
                 {day}
               </button>
             ))}
           </div>
-          <div ref={trackRef} onClick={handleClick} className="group relative h-2 cursor-pointer rounded-full bg-slate-950/70">
+          <div ref={trackRef} onClick={handleClick} className="relative h-2 cursor-pointer rounded-full bg-white/12">
             <div
-              className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-indigo-500 via-sky-400 to-cyan-300 shadow-[0_0_14px_rgba(34,211,238,0.25)] transition-all duration-300"
+              className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-ios-indigo via-ios-blue to-ios-cyan transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
             {days.map((day, index) => (
@@ -79,7 +76,7 @@ export default function TimelineBar({
               />
             ))}
             <span
-              className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-cyan-300 bg-white shadow-[0_0_16px_rgba(34,211,238,0.7)] transition-all duration-300"
+              className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_2px_8px_rgba(0,0,0,0.5)] transition-all duration-300"
               style={{ left: `${progressPct}%` }}
             />
           </div>

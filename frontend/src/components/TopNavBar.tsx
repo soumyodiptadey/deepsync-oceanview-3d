@@ -1,14 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   BookOpen,
   CheckCircle2,
-  ChevronDown,
   Database,
   GitCompareArrows,
   LayoutDashboard,
   Palette,
-  Settings2,
+  SlidersHorizontal,
   Waves,
   X
 } from 'lucide-react';
@@ -19,6 +18,7 @@ interface TopNavBarProps {
   onTabChange: (tab: AppTab) => void;
   dateTimeLabel: string;
   connectionLabel: string;
+  isFetching: boolean;
   notifications: NotificationItem[];
   onClearNotifications: () => void;
   palette: ColorPaletteId;
@@ -32,6 +32,7 @@ export default function TopNavBar({
   onTabChange,
   dateTimeLabel,
   connectionLabel,
+  isFetching,
   notifications,
   onClearNotifications,
   palette,
@@ -40,6 +41,23 @@ export default function TopNavBar({
   onTogglePercentileClip
 }: TopNavBarProps) {
   const [openMenu, setOpenMenu] = useState<'notifications' | 'settings' | 'profile' | null>(null);
+  const headerRef = useRef<HTMLElement>(null);
+
+  // Close popovers automatically when switching tabs or clicking outside
+  useEffect(() => {
+    setOpenMenu(null);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [openMenu]);
 
   const tabs: Array<{ id: AppTab; label: string; icon: React.ReactNode }> = [
     { id: 'explore', label: 'Explore', icon: <LayoutDashboard size={13} /> },
@@ -48,126 +66,155 @@ export default function TopNavBar({
   ];
 
   return (
-    <header className="relative z-30 flex h-[72px] shrink-0 items-center justify-between border-b border-sky-900/30 bg-abyss-950/65 px-5 backdrop-blur-xl">
-      <div className="flex min-w-0 items-center gap-8">
-        <button
-          onClick={() => onTabChange('explore')}
-          className="flex items-center gap-3 text-left"
-        >
-          <div className="relative grid h-10 w-10 place-items-center overflow-hidden rounded-xl border border-cyan-400/25 bg-gradient-to-br from-sky-400/20 to-indigo-500/10 shadow-glow">
-            <Waves size={20} className="text-cyan-300" />
-            <span className="absolute inset-x-1 bottom-0 h-px bg-gradient-to-r from-transparent via-cyan-300 to-transparent" />
+    <header
+      ref={headerRef}
+      className="relative z-50 flex h-[64px] shrink-0 items-center justify-between border-b border-white/10 bg-[#050d18]/75 px-3.5 backdrop-blur-2xl md:h-[68px] md:px-5"
+    >
+      {/* Left: iOS App Icon & Title */}
+      <div className="flex min-w-0 items-center gap-3 md:gap-6">
+        <button onClick={() => onTabChange('explore')} className="flex items-center gap-2.5 text-left">
+          <div className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[12px] bg-gradient-to-br from-[#0A84FF] via-[#32ADE6] to-[#5E5CE6] shadow-[0_6px_18px_rgba(10,132,255,0.35)] ring-1 ring-white/25 md:h-10 md:w-10">
+            <Waves size={18} className="text-white" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-[15px] font-semibold tracking-tight text-white">OceanView</h1>
-              <span className="rounded-md border border-sky-400/20 bg-sky-400/10 px-1.5 py-0.5 text-[8px] font-bold tracking-[0.16em] text-sky-300">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h1 className="truncate text-[14px] font-semibold tracking-tight text-white md:text-[15px]">
+                OceanView
+              </h1>
+              <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-ios-cyan ring-1 ring-white/15">
                 3D
               </span>
             </div>
-            <p className="mt-0.5 text-[10px] tracking-wide text-slate-500">INDIAN OCEAN INTELLIGENCE</p>
+            <p className="hidden text-[10px] tracking-wide text-slate-400 sm:block">
+              DEEPSYNC · INCOIS
+            </p>
           </div>
         </button>
 
+        {/* Desktop iOS Segmented Control */}
         <nav
-          className="flex h-9 items-center gap-1 rounded-xl border border-sky-900/40 bg-slate-950/30 p-1"
+          className="hidden h-9 items-center gap-0.5 rounded-full border border-white/12 bg-white/[0.06] p-1 backdrop-blur-xl md:flex"
           aria-label="Primary"
         >
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => onTabChange(tab.id)}
-              className={`flex h-7 items-center gap-1.5 rounded-lg px-3 text-[11px] font-medium ${
-                activeTab === tab.id
-                  ? 'bg-sky-400/15 text-sky-200 shadow-sm'
-                  : 'text-slate-500 hover:bg-white/5 hover:text-slate-200'
-              }`}
-            >
-              {tab.icon} {tab.label}
-            </button>
-          ))}
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => onTabChange(tab.id)}
+                className={`flex h-7 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-medium transition-all ${
+                  active
+                    ? 'bg-white/18 text-white shadow-[0_2px_10px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.22)]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {tab.icon} {tab.label}
+              </button>
+            );
+          })}
         </nav>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="hidden items-center gap-2 rounded-xl border border-sky-900/40 bg-slate-950/25 px-3 py-2 lg:flex">
+      {/* Right: Dynamic Island Pill & iOS Action Circles */}
+      <div className="flex items-center gap-2 md:gap-2.5">
+        <div className="hidden items-center gap-2 rounded-full border border-white/12 bg-black/45 px-3 py-1.5 backdrop-blur-xl lg:flex">
           <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-40" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+            <span
+              className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${
+                isFetching ? 'bg-ios-orange' : 'bg-ios-green'
+              }`}
+            />
+            <span
+              className={`relative inline-flex h-2 w-2 rounded-full ${
+                isFetching ? 'bg-ios-orange' : 'bg-ios-green'
+              }`}
+            />
           </span>
-          <div className="leading-tight">
-            <p className="text-[10px] font-medium text-emerald-300">{connectionLabel}</p>
-            <p className="text-[9px] text-slate-600">On-demand ERDDAP</p>
-          </div>
-        </div>
-
-        <div className="hidden items-center gap-2 rounded-xl border border-sky-900/40 bg-slate-950/25 px-3 py-2 font-mono text-[10px] text-slate-400 xl:flex">
-          <Database size={12} className="text-sky-400" /> {dateTimeLabel}
+          <span className="text-[11px] font-medium text-slate-100">{connectionLabel}</span>
+          <span className="h-3 w-px bg-white/15" />
+          <span className="flex items-center gap-1 font-mono text-[10px] tabular-nums text-slate-400">
+            <Database size={11} className="text-ios-cyan" />
+            {dateTimeLabel}
+          </span>
         </div>
 
         <button
           aria-label="Notifications"
+          aria-expanded={openMenu === 'notifications'}
           onClick={() => setOpenMenu((m) => (m === 'notifications' ? null : 'notifications'))}
-          className="relative grid h-9 w-9 place-items-center rounded-xl border border-transparent text-slate-500 hover:border-sky-900/50 hover:bg-white/5 hover:text-white"
+          className={`relative grid h-9 w-9 place-items-center rounded-full border transition-all ${
+            openMenu === 'notifications'
+              ? 'border-ios-blue/60 bg-ios-blue/20 text-white'
+              : 'border-white/12 bg-white/[0.06] text-slate-300 hover:bg-white/12 hover:text-white'
+          }`}
         >
-          <Bell size={16} />
+          <Bell size={15} />
           {notifications.length > 0 && (
-            <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+            <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-ios-blue ring-2 ring-[#050d18]" />
           )}
         </button>
 
         <button
           aria-label="Settings"
+          aria-expanded={openMenu === 'settings'}
           onClick={() => setOpenMenu((m) => (m === 'settings' ? null : 'settings'))}
-          className="grid h-9 w-9 place-items-center rounded-xl border border-transparent text-slate-500 hover:border-sky-900/50 hover:bg-white/5 hover:text-white"
+          className={`grid h-9 w-9 place-items-center rounded-full border transition-all ${
+            openMenu === 'settings'
+              ? 'border-ios-blue/60 bg-ios-blue/20 text-white'
+              : 'border-white/12 bg-white/[0.06] text-slate-300 hover:bg-white/12 hover:text-white'
+          }`}
         >
-          <Settings2 size={16} />
+          <SlidersHorizontal size={15} />
         </button>
 
         <button
+          aria-label="Researcher profile"
+          aria-expanded={openMenu === 'profile'}
           onClick={() => setOpenMenu((m) => (m === 'profile' ? null : 'profile'))}
-          className="flex items-center gap-2 rounded-xl border border-sky-900/40 bg-slate-950/25 p-1.5 pr-2 hover:border-sky-700/50"
+          className="flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] p-1 pr-1 xl:pr-3 hover:bg-white/12"
         >
-          <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-sky-400 to-indigo-500 text-[10px] font-bold text-white">
+          <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-ios-blue to-ios-indigo text-[10px] font-bold text-white shadow-inner">
             AK
           </span>
           <span className="hidden text-left leading-tight xl:block">
-            <span className="block text-[10px] font-medium text-slate-200">Dr. Aisha Khan</span>
-            <span className="block text-[9px] text-slate-600">INCOIS Research</span>
+            <span className="block text-[11px] font-medium text-white">Dr. Aisha Khan</span>
+            <span className="block text-[9px] text-slate-400">INCOIS</span>
           </span>
-          <ChevronDown size={12} className="text-slate-600" />
         </button>
       </div>
 
+      {/* Popovers */}
       {openMenu === 'notifications' && (
-        <div className="ocean-panel absolute right-5 top-[76px] z-50 w-[340px] rounded-2xl p-4 shadow-panel">
+        <div className="ios-glass absolute right-3.5 top-[70px] z-50 w-[min(340px,calc(100vw-28px))] rounded-[22px] p-4">
           <div className="mb-3 flex items-center justify-between">
-            <p className="text-[10px] font-bold tracking-[0.16em] text-cyan-400">TELEMETRY LOG</p>
+            <p className="text-[11px] font-semibold tracking-wide text-white">Telemetry Activity</p>
             <div className="flex items-center gap-2">
               {notifications.length > 0 && (
-                <button
-                  onClick={onClearNotifications}
-                  className="text-[10px] text-slate-400 hover:text-white"
-                >
+                <button onClick={onClearNotifications} className="text-[11px] font-medium text-ios-blue">
                   Clear
                 </button>
               )}
-              <button onClick={() => setOpenMenu(null)} className="text-slate-500 hover:text-white">
-                <X size={14} />
+              <button
+                aria-label="Close telemetry log"
+                onClick={() => setOpenMenu(null)}
+                className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-slate-300 hover:text-white"
+              >
+                <X size={12} />
               </button>
             </div>
           </div>
           <div className="max-h-[260px] space-y-2 overflow-y-auto">
             {notifications.length === 0 ? (
-              <p className="py-4 text-center text-[11px] text-slate-500">No recent telemetry events.</p>
+              <p className="py-5 text-center text-[11px] text-slate-400">No recent telemetry events.</p>
             ) : (
               notifications.map((n) => (
-                <div key={n.id} className="control-surface rounded-xl p-2.5">
+                <div key={n.id} className="ios-inset-group rounded-[14px] p-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold text-slate-200">{n.title}</span>
-                    <span className="font-mono text-[8px] text-slate-500">{n.timestamp}</span>
+                    <span className="text-[11px] font-medium text-white">{n.title}</span>
+                    <span className="font-mono text-[9px] text-slate-400">{n.timestamp}</span>
                   </div>
-                  <p className="mt-1 text-[10px] text-slate-400">{n.detail}</p>
+                  <p className="mt-1 text-[10px] text-slate-300">{n.detail}</p>
                 </div>
               ))
             )}
@@ -176,28 +223,32 @@ export default function TopNavBar({
       )}
 
       {openMenu === 'settings' && (
-        <div className="ocean-panel absolute right-5 top-[76px] z-50 w-[310px] rounded-2xl p-4 shadow-panel">
+        <div className="ios-glass absolute right-3.5 top-[70px] z-50 w-[min(310px,calc(100vw-28px))] rounded-[22px] p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Palette size={13} className="text-cyan-400" />
-              <p className="text-[10px] font-bold tracking-[0.16em] text-cyan-400">VIEWER SETTINGS</p>
+              <Palette size={14} className="text-ios-cyan" />
+              <p className="text-[12px] font-semibold text-white">Display Settings</p>
             </div>
-            <button onClick={() => setOpenMenu(null)} className="text-slate-500 hover:text-white">
-              <X size={14} />
+            <button
+              aria-label="Close display settings"
+              onClick={() => setOpenMenu(null)}
+              className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-slate-300 hover:text-white"
+            >
+              <X size={12} />
             </button>
           </div>
           <div className="space-y-3">
-            <div className="control-surface rounded-xl p-3">
-              <p className="mb-2 text-[9px] font-bold tracking-[0.12em] text-slate-500">COLOR PALETTE</p>
-              <div className="grid grid-cols-3 gap-1.5">
+            <div className="ios-inset-group rounded-[16px] p-3">
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Color Scale
+              </p>
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-black/35 p-1">
                 {(['thermal', 'viridis', 'chlorophyll'] as ColorPaletteId[]).map((id) => (
                   <button
                     key={id}
                     onClick={() => onPaletteChange(id)}
-                    className={`rounded-lg border px-2 py-1.5 text-[10px] capitalize ${
-                      palette === id
-                        ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-200'
-                        : 'border-sky-900/40 text-slate-400 hover:text-white'
+                    className={`rounded-lg py-1.5 text-[11px] font-medium capitalize ${
+                      palette === id ? 'bg-white/20 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                     }`}
                   >
                     {id}
@@ -205,38 +256,50 @@ export default function TopNavBar({
                 ))}
               </div>
             </div>
-            <div className="control-surface flex items-center justify-between rounded-xl p-3">
-              <div>
-                <p className="text-[11px] font-medium text-slate-200">5th–95th Percentile Clip</p>
-                <p className="text-[9px] text-slate-500">Prevent outliers flattening field contrast</p>
+            <div className="ios-inset-group flex items-center justify-between rounded-[16px] p-3">
+              <div className="pr-2">
+                <p className="text-[12px] font-medium text-white">Percentile Clipping</p>
+                <p className="text-[10px] text-slate-400">5th–95th adaptive contrast</p>
               </div>
-              <input
-                type="checkbox"
-                checked={percentileClip}
-                onChange={onTogglePercentileClip}
-                className="h-4 w-4 accent-cyan-400"
-              />
+              <button
+                aria-label="Toggle percentile clipping"
+                aria-pressed={percentileClip}
+                onClick={onTogglePercentileClip}
+                className={`relative h-[26px] w-[46px] shrink-0 rounded-full transition-colors ${
+                  percentileClip ? 'bg-ios-green' : 'bg-white/18'
+                }`}
+              >
+                <span
+                  className={`absolute top-[2px] h-[22px] w-[22px] rounded-full bg-white shadow-md transition-all ${
+                    percentileClip ? 'left-[22px]' : 'left-[2px]'
+                  }`}
+                />
+              </button>
             </div>
           </div>
         </div>
       )}
 
       {openMenu === 'profile' && (
-        <div className="ocean-panel absolute right-5 top-[76px] z-50 w-[260px] rounded-2xl p-4 shadow-panel">
+        <div className="ios-glass absolute right-3.5 top-[70px] z-50 w-[268px] rounded-[22px] p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[12px] font-semibold text-white">Dr. Aisha Khan</p>
+              <p className="text-[13px] font-semibold text-white">Dr. Aisha Khan</p>
               <p className="text-[10px] text-slate-400">Physical Oceanography · INCOIS</p>
             </div>
-            <button onClick={() => setOpenMenu(null)} className="text-slate-500 hover:text-white">
-              <X size={14} />
+            <button
+              aria-label="Close profile menu"
+              onClick={() => setOpenMenu(null)}
+              className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-slate-300 hover:text-white"
+            >
+              <X size={12} />
             </button>
           </div>
-          <div className="control-surface mt-3 space-y-1.5 rounded-xl p-3 text-[10px] text-slate-400">
-            <p className="flex items-center gap-1.5 text-emerald-300">
-              <CheckCircle2 size={12} /> ERDDAP Catalog Synced (16 sources)
+          <div className="ios-inset-group mt-3 space-y-1.5 rounded-[16px] p-3 text-[11px] text-slate-300">
+            <p className="flex items-center gap-1.5 text-ios-green">
+              <CheckCircle2 size={13} /> ERDDAP Catalog Synced
             </p>
-            <p>Platform: DEEPSYNC OceanView 3D v2.0</p>
+            <p className="text-slate-400">DEEPSYNC OceanView 3D v2.1</p>
           </div>
         </div>
       )}

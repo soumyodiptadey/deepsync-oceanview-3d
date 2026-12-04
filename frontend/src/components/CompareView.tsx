@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowUpRight,
@@ -11,6 +11,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  ReferenceLine,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
@@ -31,6 +32,18 @@ interface CompareViewProps {
   onSelectFloatInExplore: (floatId: string) => void;
 }
 
+function isArgoComparableVar(name: string): boolean {
+  const low = name.toLowerCase();
+  return (
+    low.includes('temp') ||
+    low.includes('sst') ||
+    low.includes('sal') ||
+    low === 't_analyzed' ||
+    low === 's_analyzed' ||
+    low === 'asst'
+  );
+}
+
 export default function CompareView({
   datasets,
   datasetId,
@@ -40,15 +53,38 @@ export default function CompareView({
   timeOffset,
   onSelectFloatInExplore
 }: CompareViewProps) {
-  const [selectedDs, setSelectedDs] = useState(datasetId);
-  const [selectedVar, setSelectedVar] = useState(variable);
+  const comparableDatasets = useMemo(
+    () =>
+      datasets.filter(
+        (d) => d.kind === 'grid' && d.variables.some((v) => isArgoComparableVar(v.name))
+      ),
+    [datasets]
+  );
+
+  const initialDs = comparableDatasets.some((d) => d.id === datasetId)
+    ? datasetId
+    : comparableDatasets[0]?.id ?? 'incois_argo_10d_VAM';
+
+  const [selectedDs, setSelectedDs] = useState(initialDs);
+  const activeDs = comparableDatasets.find((d) => d.id === selectedDs) ?? comparableDatasets[0];
+  const comparableVars = useMemo(
+    () => (activeDs?.variables ?? []).filter((v) => isArgoComparableVar(v.name)),
+    [activeDs]
+  );
+
+  const [selectedVar, setSelectedVar] = useState(
+    comparableVars.some((v) => v.name === variable) ? variable : comparableVars[0]?.name ?? 'TEMP'
+  );
   const [selectedDepth, setSelectedDepth] = useState(depth);
   const [summary, setSummary] = useState<BatchComparisonSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const gridDatasets = datasets.filter((d) => d.kind === 'grid');
-  const activeDs = gridDatasets.find((d) => d.id === selectedDs) ?? gridDatasets[0];
+  useEffect(() => {
+    if (activeDs && !comparableVars.some((v) => v.name === selectedVar)) {
+      setSelectedVar(comparableVars[0]?.name ?? activeDs.default_variable);
+    }
+  }, [activeDs, comparableVars, selectedVar]);
 
   const runComparison = React.useCallback(() => {
     if (!activeDs) return;
@@ -71,18 +107,18 @@ export default function CompareView({
   }, [runComparison]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-      <div className="ocean-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 pb-20 md:pb-3">
+      <div className="ios-glass flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-4">
         <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 place-items-center rounded-xl border border-cyan-400/25 bg-cyan-400/10 text-cyan-300">
+          <span className="grid h-10 w-10 place-items-center rounded-[14px] bg-ios-blue/20 text-ios-cyan ring-1 ring-white/15">
             <GitCompareArrows size={18} />
           </span>
           <div>
-            <p className="text-[9px] font-bold tracking-[0.2em] text-cyan-400">
-              MULTI-FLOAT VALIDATION WORKBENCH
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ios-cyan">
+              Multi-Float Validation
             </p>
             <h2 className="text-[14px] font-semibold text-white">
-              Model Field vs. In-Situ Argo Float Residuals
+              Model Field vs. In-Situ Argo Residuals
             </h2>
           </div>
         </div>
@@ -92,14 +128,17 @@ export default function CompareView({
             aria-label="Compare dataset"
             value={selectedDs}
             onChange={(e) => {
-              const next = gridDatasets.find((d) => d.id === e.target.value);
+              const next = comparableDatasets.find((d) => d.id === e.target.value);
               setSelectedDs(e.target.value);
-              if (next) setSelectedVar(next.default_variable);
+              if (next) {
+                const nextVar = next.variables.find((v) => isArgoComparableVar(v.name))?.name ?? next.default_variable;
+                setSelectedVar(nextVar);
+              }
             }}
-            className="rounded-xl border border-sky-900/60 bg-abyss-950/80 px-3 py-2 text-[11px] text-slate-100 outline-none"
+            className="rounded-[12px] border border-white/12 bg-black/40 px-3 py-2 text-[11px] text-white outline-none"
           >
-            {gridDatasets.map((d) => (
-              <option key={d.id} value={d.id}>
+            {comparableDatasets.map((d) => (
+              <option key={d.id} value={d.id} className="bg-[#081526]">
                 {d.title}
               </option>
             ))}
@@ -109,10 +148,10 @@ export default function CompareView({
             aria-label="Compare variable"
             value={selectedVar}
             onChange={(e) => setSelectedVar(e.target.value)}
-            className="rounded-xl border border-sky-900/60 bg-abyss-950/80 px-3 py-2 text-[11px] text-slate-100 outline-none"
+            className="rounded-[12px] border border-white/12 bg-black/40 px-3 py-2 text-[11px] text-white outline-none"
           >
-            {(activeDs?.variables ?? []).map((v) => (
-              <option key={v.name} value={v.name}>
+            {comparableVars.map((v) => (
+              <option key={v.name} value={v.name} className="bg-[#081526]">
                 {v.label} ({v.unit || 'unit'})
               </option>
             ))}
@@ -122,10 +161,10 @@ export default function CompareView({
             aria-label="Compare depth"
             value={selectedDepth}
             onChange={(e) => setSelectedDepth(Number(e.target.value))}
-            className="rounded-xl border border-sky-900/60 bg-abyss-950/80 px-3 py-2 font-mono text-[11px] text-slate-100 outline-none"
+            className="rounded-[12px] border border-white/12 bg-black/40 px-3 py-2 font-mono text-[11px] text-white outline-none"
           >
             {[0, 100, 250, 500, 1000, 1500, 2000].map((d) => (
-              <option key={d} value={d}>
+              <option key={d} value={d} className="bg-[#081526]">
                 {d} m
               </option>
             ))}
@@ -134,7 +173,7 @@ export default function CompareView({
           <button
             onClick={runComparison}
             disabled={loading}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-400 to-cyan-500 px-3.5 py-2 text-[11px] font-semibold text-white shadow-lg shadow-sky-500/20 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-full bg-ios-blue px-4 py-2 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.4)] disabled:opacity-50"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
             {loading ? 'Computing…' : 'Run Validation'}
@@ -143,155 +182,172 @@ export default function CompareView({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-[11px] text-rose-200">
+        <div className="rounded-[16px] border border-ios-red/35 bg-ios-red/15 px-4 py-2.5 text-[11px] text-rose-100">
           {error}
+        </div>
+      )}
+
+      {loading && !summary && (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="ios-glass h-24 animate-pulse rounded-[20px] p-4" />
+          ))}
         </div>
       )}
 
       {summary && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <div className="ocean-panel rounded-2xl p-4">
-              <p className="text-[9px] font-bold tracking-[0.16em] text-slate-500">MEAN AGREEMENT</p>
-              <p className="mt-2 font-mono text-[22px] font-semibold text-emerald-300">
+            <div className="ios-glass rounded-[20px] p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                Mean Agreement
+              </p>
+              <p className="mt-1.5 font-mono text-[22px] font-semibold tabular-nums text-ios-green">
                 {summary.meanAgreementPct}%
               </p>
-              <p className="mt-1 text-[10px] text-slate-500">
-                Across {summary.comparisons.length} regional floats
+              <p className="mt-0.5 text-[10px] text-slate-400">
+                {summary.comparisons.length} depth-matched floats
               </p>
             </div>
-            <div className="ocean-panel rounded-2xl p-4">
-              <p className="text-[9px] font-bold tracking-[0.16em] text-slate-500">RMSE</p>
-              <p className="mt-2 font-mono text-[22px] font-semibold text-cyan-300">
+            <div className="ios-glass rounded-[20px] p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">RMSE</p>
+              <p className="mt-1.5 font-mono text-[22px] font-semibold tabular-nums text-ios-cyan">
                 {summary.rmse} <span className="text-[12px] text-slate-400">{summary.unit}</span>
               </p>
-              <p className="mt-1 text-[10px] text-slate-500">Root-mean-square mismatch</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Root-mean-square mismatch</p>
             </div>
-            <div className="ocean-panel rounded-2xl p-4">
-              <p className="text-[9px] font-bold tracking-[0.16em] text-slate-500">MEAN BIAS (OBS - MOD)</p>
-              <p className="mt-2 font-mono text-[22px] font-semibold text-amber-300">
+            <div className="ios-glass rounded-[20px] p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                Mean Bias
+              </p>
+              <p className="mt-1.5 font-mono text-[22px] font-semibold tabular-nums text-ios-orange">
                 {summary.meanBias > 0 ? `+${summary.meanBias}` : summary.meanBias}{' '}
                 <span className="text-[12px] text-slate-400">{summary.unit}</span>
               </p>
-              <p className="mt-1 text-[10px] text-slate-500">Spatial/temporal discrepancy</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Observed − Model</p>
             </div>
-            <div className="ocean-panel rounded-2xl p-4">
-              <p className="text-[9px] font-bold tracking-[0.16em] text-slate-500">PEARSON r</p>
-              <p className="mt-2 font-mono text-[22px] font-semibold text-indigo-300">
+            <div className="ios-glass rounded-[20px] p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                Pearson r
+              </p>
+              <p className="mt-1.5 font-mono text-[22px] font-semibold tabular-nums text-ios-indigo">
                 {summary.correlation}
               </p>
-              <p className="mt-1 text-[10px] text-slate-500">Spatial coherence index</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">Spatial coherence</p>
             </div>
           </div>
 
-          <div className="grid min-h-[260px] grid-cols-1 gap-3 lg:grid-cols-2">
-            <div className="ocean-panel flex flex-col rounded-2xl p-4">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="ios-glass flex min-w-0 flex-col rounded-[22px] p-4">
               <div className="mb-3 flex items-center justify-between">
-                <p className="flex items-center gap-2 text-[10px] font-bold tracking-[0.16em] text-slate-400">
-                  <Activity size={13} className="text-cyan-400" /> OBSERVED VS. MODEL SCATTER
+                <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-300">
+                  <Activity size={13} className="text-ios-cyan" /> Observed vs. Model Scatter
                 </p>
-                <span className="font-mono text-[9px] text-slate-500">{summary.unit}</span>
+                <span className="font-mono text-[10px] text-slate-400">{summary.unit}</span>
               </div>
-              <div className="h-[220px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <ScatterChart margin={{ top: 10, right: 16, bottom: 12, left: 0 }}>
-                    <CartesianGrid stroke="#123047" strokeDasharray="3 3" />
+              <div className="h-[220px] w-full min-w-0">
+                <ResponsiveContainer width="100%" height={220}>
+                  <ScatterChart margin={{ top: 10, right: 16, bottom: 16, left: 0 }}>
+                    <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
                     <XAxis
                       type="number"
                       dataKey="modelValue"
                       name="Model"
-                      tick={{ fill: '#6f89a8', fontSize: 10 }}
-                      label={{ value: 'Model', position: 'insideBottom', offset: -6, fill: '#6f89a8', fontSize: 10 }}
+                      domain={['auto', 'auto']}
+                      tick={{ fill: '#8E9BAE', fontSize: 10 }}
+                      label={{ value: 'Model', position: 'insideBottom', offset: -8, fill: '#8E9BAE', fontSize: 10 }}
                     />
                     <YAxis
                       type="number"
                       dataKey="observedValue"
                       name="Observed"
-                      tick={{ fill: '#6f89a8', fontSize: 10 }}
-                      width={42}
+                      domain={['auto', 'auto']}
+                      tick={{ fill: '#8E9BAE', fontSize: 10 }}
+                      width={44}
                     />
                     <Tooltip
                       contentStyle={{
-                        background: 'rgba(3, 14, 24, .96)',
-                        border: '1px solid rgba(56, 189, 248, .25)',
-                        borderRadius: 10,
+                        background: 'rgba(10, 22, 38, .96)',
+                        border: '1px solid rgba(255, 255, 255, .16)',
+                        borderRadius: 12,
                         fontSize: 11
                       }}
                     />
-                    <Scatter data={summary.comparisons} fill="#22d3ee" />
+                    <Scatter data={summary.comparisons} fill="#5AC8FA" />
                   </ScatterChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="ocean-panel flex flex-col rounded-2xl p-4">
+            <div className="ios-glass flex min-w-0 flex-col rounded-[22px] p-4">
               <div className="mb-3 flex items-center justify-between">
-                <p className="flex items-center gap-2 text-[10px] font-bold tracking-[0.16em] text-slate-400">
-                  <BarChart3 size={13} className="text-amber-400" /> PER-FLOAT RESIDUALS (Δ)
+                <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-300">
+                  <BarChart3 size={13} className="text-ios-orange" /> Per-Float Residuals (Δ)
                 </p>
-                <span className="font-mono text-[9px] text-slate-500">Obs − Model</span>
+                <span className="font-mono text-[10px] text-slate-400">Obs − Model</span>
               </div>
-              <div className="h-[220px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={summary.comparisons} margin={{ top: 10, right: 16, bottom: 12, left: 0 }}>
-                    <CartesianGrid stroke="#123047" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="floatId" tick={{ fill: '#6f89a8', fontSize: 9 }} />
-                    <YAxis tick={{ fill: '#6f89a8', fontSize: 10 }} width={40} />
+              <div className="h-[220px] w-full min-w-0">
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={summary.comparisons} margin={{ top: 10, right: 16, bottom: 16, left: 0 }}>
+                    <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="floatId" tick={{ fill: '#8E9BAE', fontSize: 9 }} interval={0} />
+                    <YAxis tick={{ fill: '#8E9BAE', fontSize: 10 }} width={42} />
+                    <ReferenceLine y={0} stroke="rgba(255,255,255,0.28)" />
                     <Tooltip
                       contentStyle={{
-                        background: 'rgba(3, 14, 24, .96)',
-                        border: '1px solid rgba(56, 189, 248, .25)',
-                        borderRadius: 10,
+                        background: 'rgba(10, 22, 38, .96)',
+                        border: '1px solid rgba(255, 255, 255, .16)',
+                        borderRadius: 12,
                         fontSize: 11
                       }}
                     />
-                    <Bar dataKey="difference" fill="#fb923c" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="difference" fill="#FF9F0A" radius={[6, 6, 0, 0]} maxBarSize={36} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
           </div>
 
-          <div className="ocean-panel rounded-2xl p-4">
-            <p className="mb-3 text-[10px] font-bold tracking-[0.16em] text-slate-400">
-              MATCHED FLOAT OBSERVATIONS
+          <div className="ios-glass rounded-[22px] p-4">
+            <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+              Matched Float Observations
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-[11px]">
+              <table className="w-full min-w-[640px] text-left text-[11px]">
                 <thead>
-                  <tr className="border-b border-sky-900/40 text-[9px] font-bold tracking-wider text-slate-500">
-                    <th className="pb-2">FLOAT ID</th>
-                    <th className="pb-2">POSITION</th>
-                    <th className="pb-2">DEPTH</th>
-                    <th className="pb-2">MODEL</th>
-                    <th className="pb-2">OBSERVED</th>
-                    <th className="pb-2">DELTA</th>
-                    <th className="pb-2">AGREEMENT</th>
-                    <th className="pb-2 text-right">ACTION</th>
+                  <tr className="border-b border-white/10 text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                    <th className="pb-2">Float ID</th>
+                    <th className="pb-2">Position</th>
+                    <th className="pb-2">Depth</th>
+                    <th className="pb-2">Model</th>
+                    <th className="pb-2">Observed</th>
+                    <th className="pb-2">Delta</th>
+                    <th className="pb-2">Agreement</th>
+                    <th className="pb-2 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-sky-900/25 font-mono">
+                <tbody className="divide-y divide-white/[0.06] font-mono">
                   {summary.comparisons.map((row) => (
-                    <tr key={row.floatId} className="hover:bg-white/[0.02]">
-                      <td className="py-2.5 text-cyan-300">#{row.floatId}</td>
-                      <td className="py-2.5 text-slate-300">
-                        {row.lat}°N, {row.lon}°E
+                    <tr key={row.floatId} className="hover:bg-white/[0.03]">
+                      <td className="py-2.5 text-ios-cyan">#{row.floatId}</td>
+                      <td className="py-2.5 text-slate-200">
+                        {row.lat.toFixed(2)}°N, {row.lon.toFixed(2)}°E
                       </td>
                       <td className="py-2.5 text-slate-400">{row.atDepth}m</td>
-                      <td className="py-2.5 text-slate-200">{row.modelValue}</td>
-                      <td className="py-2.5 text-amber-300">{row.observedValue}</td>
-                      <td className="py-2.5 text-slate-300">
+                      <td className="py-2.5 text-white">{row.modelValue}</td>
+                      <td className="py-2.5 text-ios-orange">{row.observedValue}</td>
+                      <td className="py-2.5 text-slate-200">
                         {row.difference > 0 ? `+${row.difference}` : row.difference}
                       </td>
                       <td className="py-2.5">
-                        <span className="inline-flex items-center gap-1 rounded bg-emerald-400/10 px-2 py-0.5 text-[10px] text-emerald-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-ios-green/15 px-2.5 py-0.5 text-[10px] text-ios-green">
                           <CheckCircle2 size={10} /> {row.agreementPct}%
                         </span>
                       </td>
                       <td className="py-2.5 text-right">
                         <button
                           onClick={() => onSelectFloatInExplore(row.floatId)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-sky-400/25 bg-sky-400/10 px-2.5 py-1 font-sans text-[10px] font-medium text-sky-200 hover:bg-sky-400/20"
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-ios-blue/20 px-3 py-1 font-sans text-[10px] font-semibold text-white hover:bg-ios-blue/35"
                         >
                           Inspect 3D <ArrowUpRight size={11} />
                         </button>

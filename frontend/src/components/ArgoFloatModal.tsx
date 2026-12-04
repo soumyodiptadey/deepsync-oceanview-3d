@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, LineChart } from 'lucide-react';
+import { LineChart, X } from 'lucide-react';
 import type { ArgoFloat } from '../types';
 
 interface ArgoFloatModalProps {
@@ -17,33 +17,52 @@ export default function ArgoFloatModal({
   canCompare,
   comparing
 }: ArgoFloatModalProps) {
-  const previewDepths = [0, 500, 1000, 1500, 2000].map((target) =>
-    float.profile.reduce((prev, curr) =>
-      Math.abs(curr.depth - target) < Math.abs(prev.depth - target) ? curr : prev
+  // Pick representative depths and deduplicate identical depth samples
+  const seenDepths = new Set<number>();
+  const previewDepths = [0, 500, 1000, 1500, 2000]
+    .map((target) =>
+      float.profile.reduce((prev, curr) =>
+        Math.abs(curr.depth - target) < Math.abs(prev.depth - target) ? curr : prev
+      )
     )
-  );
+    .filter((sample) => {
+      if (seenDepths.has(sample.depth)) return false;
+      seenDepths.add(sample.depth);
+      return true;
+    });
 
   return (
-    <div className="ocean-panel absolute left-1/2 top-1/2 z-20 w-[328px] -translate-x-1/2 -translate-y-1/2 rounded-2xl p-4 shadow-panel">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Argo Float ${float.id}`}
+      className="ios-glass absolute left-1/2 top-1/2 z-40 w-[min(336px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-[24px] p-4"
+    >
       <div className="mb-3 flex items-center justify-between">
         <div>
-          <p className="text-[8px] font-bold tracking-[0.16em] text-cyan-400">OBSERVATION PLATFORM</p>
-          <h3 className="mt-1 font-mono text-[13px] font-semibold text-white">ARGO #{float.id}</h3>
+          <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-ios-cyan">
+            Observation Platform
+          </p>
+          <h3 className="mt-0.5 font-mono text-[14px] font-semibold text-white">ARGO #{float.id}</h3>
         </div>
-        <button aria-label="Close Argo profile" onClick={onClose} className="text-muted hover:text-white">
-          <X size={16} />
+        <button
+          aria-label="Close Argo profile"
+          onClick={onClose}
+          className="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-slate-300 hover:text-white"
+        >
+          <X size={14} />
         </button>
       </div>
 
-      <div className="control-surface mb-3 space-y-2 rounded-xl p-3 text-[11px]">
-        <div className="flex justify-between">
-          <span className="text-muted-2">Location:</span>
+      <div className="ios-inset-group mb-3 divide-y divide-white/[0.07] rounded-[16px] px-3 py-1 text-[11px]">
+        <div className="flex justify-between py-2">
+          <span className="text-slate-400">Location</span>
           <span className="font-mono text-white">
-            {float.lat}°N, {float.lon}°E
+            {float.lat.toFixed(2)}°N, {float.lon.toFixed(2)}°E
           </span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-muted-2">Last observation:</span>
+        <div className="flex justify-between py-2">
+          <span className="text-slate-400">Last Observation</span>
           <span className="text-white">
             {new Date(float.lastObservationISO).toLocaleDateString(undefined, {
               day: '2-digit',
@@ -52,31 +71,31 @@ export default function ArgoFloatModal({
             })}
           </span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-muted-2">Status:</span>
-          <span className={float.status === 'Active' ? 'text-accent-green' : 'text-accent-orange'}>
+        <div className="flex justify-between py-2">
+          <span className="text-slate-400">Status</span>
+          <span className={float.status === 'Active' ? 'font-medium text-ios-green' : 'font-medium text-ios-orange'}>
             {float.status}
           </span>
         </div>
         {float.cycleNumber ? (
-          <div className="flex justify-between">
-            <span className="text-muted-2">Cycle:</span>
-            <span className="font-mono text-slate-300">#{float.cycleNumber}</span>
+          <div className="flex justify-between py-2">
+            <span className="text-slate-400">Cycle</span>
+            <span className="font-mono text-slate-200">#{float.cycleNumber}</span>
           </div>
         ) : null}
       </div>
 
-      <div className="control-surface mb-3 rounded-xl p-3">
-        <div className="mb-1.5 flex justify-between text-[10px] text-muted">
+      <div className="ios-inset-group mb-3 rounded-[16px] p-3">
+        <div className="mb-1.5 flex justify-between text-[10px] font-medium text-slate-400">
           <span>Depth (m)</span>
           <span>Temp (°C) / Sal (PSU)</span>
         </div>
         <div className="space-y-1">
-          {previewDepths.map((p, idx) => (
-            <div key={`${p.depth}-${idx}`} className="flex justify-between font-mono text-[11px]">
-              <span className="text-muted-2">{p.depth}m</span>
-              <span className="text-accent-orange">
-                {p.observation}°C{p.salinity ? ` · ${p.salinity}` : ''}
+          {previewDepths.map((p) => (
+            <div key={p.depth} className="flex justify-between font-mono text-[11px]">
+              <span className="text-slate-400">{p.depth}m</span>
+              <span className="text-ios-orange">
+                {p.observation}°C{p.salinity != null ? ` · ${p.salinity}` : ''}
               </span>
             </div>
           ))}
@@ -86,8 +105,12 @@ export default function ArgoFloatModal({
       <button
         onClick={onCompareWithModel}
         disabled={!canCompare || comparing}
-        title={canCompare ? 'Compare with active grid via backend interpolation' : 'Load a temperature or salinity grid to compare'}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-400 to-cyan-500 py-2.5 text-[11px] font-semibold text-white shadow-lg shadow-sky-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+        title={
+          canCompare
+            ? 'Compare with active grid via backend interpolation'
+            : 'Load a temperature or salinity grid to compare'
+        }
+        className="flex w-full items-center justify-center gap-2 rounded-[14px] bg-ios-blue py-2.5 text-[12px] font-semibold text-white shadow-[0_6px_18px_rgba(10,132,255,0.4)] hover:bg-[#1a8cff] disabled:cursor-not-allowed disabled:opacity-40"
       >
         <LineChart size={14} /> {comparing ? 'Interpolating Model…' : 'Compare with Model'}
       </button>

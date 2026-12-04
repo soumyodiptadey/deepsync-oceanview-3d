@@ -43,30 +43,33 @@ interface LeftSidebarProps {
   opacity: number;
   onOpacityChange: (opacity: number) => void;
   onResetView: () => void;
+  className?: string;
 }
 
-function SectionTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+function SectionHeader({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="mb-2.5 flex items-center gap-2">
-      <span className="text-sky-400">{icon}</span>
-      <h3 className="text-[9px] font-bold tracking-[0.18em] text-slate-500">{children}</h3>
+    <div className="mb-1.5 flex items-center gap-1.5">
+      <span className="text-ios-cyan">{icon}</span>
+      <h3 className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+        {children}
+      </h3>
     </div>
   );
 }
 
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
+function IosSwitch({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
   return (
     <button
       aria-label={label}
       aria-pressed={checked}
       onClick={onChange}
-      className={`relative h-[22px] w-10 rounded-full border ${
-        checked ? 'border-cyan-300/40 bg-cyan-400/25' : 'border-slate-700 bg-slate-900/70'
+      className={`relative h-[24px] w-[42px] shrink-0 rounded-full transition-colors ${
+        checked ? 'bg-ios-green' : 'bg-white/15'
       }`}
     >
       <span
-        className={`absolute top-[3px] h-3.5 w-3.5 rounded-full shadow-sm transition-all ${
-          checked ? 'left-[21px] bg-cyan-200 shadow-cyan-300/50' : 'left-[3px] bg-slate-500'
+        className={`absolute top-[2px] h-[20px] w-[20px] rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.4)] transition-all ${
+          checked ? 'left-[20px]' : 'left-[2px]'
         }`}
       />
     </button>
@@ -98,7 +101,8 @@ export default function LeftSidebar(props: LeftSidebarProps) {
     onToggleLayer,
     opacity,
     onOpacityChange,
-    onResetView
+    onResetView,
+    className
   } = props;
 
   const [showCustomBbox, setShowCustomBbox] = React.useState(false);
@@ -106,7 +110,9 @@ export default function LeftSidebar(props: LeftSidebarProps) {
   const depthDim = selectedDataset?.dimensions.find((d) =>
     ['depth', 'zax', 'zlev', 'altitude'].includes(d.name.toLowerCase())
   );
-  const isSurfaceOnly = Boolean(selectedDataset && selectedDataset.kind === 'grid' && (!depthDim || depthDim.size <= 1));
+  const isSurfaceOnly = Boolean(
+    selectedDataset && selectedDataset.kind === 'grid' && (!depthDim || depthDim.size <= 1)
+  );
 
   const depthPct = (depth / 2000) * 100;
   const opacityPct = Math.round(opacity * 100);
@@ -118,29 +124,31 @@ export default function LeftSidebar(props: LeftSidebarProps) {
   ];
 
   return (
-    <aside className="ocean-panel w-[296px] shrink-0 overflow-y-auto rounded-2xl p-3.5">
-      <div className="mb-4 flex items-center justify-between px-1">
+    <aside className={className ?? 'ios-glass w-[292px] shrink-0 overflow-y-auto rounded-[24px] p-3'}>
+      <div className="mb-2.5 flex items-center justify-between px-1">
         <div>
-          <p className="text-[9px] font-bold tracking-[0.2em] text-cyan-400">CONTROL DECK</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">Configure your ocean view</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ios-cyan">
+            Control Deck
+          </p>
+          <p className="text-[11px] text-slate-400">Ocean parameters</p>
         </div>
         <button
           aria-label="Reset 3D view"
           title="Reset camera & orientation"
           onClick={onResetView}
-          className="grid h-8 w-8 place-items-center rounded-xl border border-sky-900/50 bg-slate-950/30 text-slate-500 hover:text-sky-300"
+          className="grid h-8 w-8 place-items-center rounded-full border border-white/12 bg-white/[0.06] text-slate-300 hover:bg-white/15 hover:text-white"
         >
-          <RotateCcw size={14} />
+          <RotateCcw size={13} />
         </button>
       </div>
 
-      <div className="space-y-3">
-        <section className="control-surface rounded-xl p-3">
+      <div className="space-y-2">
+        <section className="ios-inset-group rounded-[16px] p-2.5">
           <div className="flex items-center justify-between">
-            <SectionTitle icon={<Compass size={13} />}>STUDY REGION</SectionTitle>
+            <SectionHeader icon={<Compass size={12} />}>Study Region</SectionHeader>
             <button
               onClick={() => setShowCustomBbox((s) => !s)}
-              className="mb-2 text-[9px] font-medium text-sky-400 hover:text-cyan-300"
+              className="mb-1 text-[10px] font-medium text-ios-blue hover:text-ios-cyan"
             >
               {showCustomBbox ? 'Presets' : 'Custom'}
             </button>
@@ -150,10 +158,10 @@ export default function LeftSidebar(props: LeftSidebarProps) {
               aria-label="Study region"
               value={regionId}
               onChange={(e) => onRegionPresetChange(e.target.value)}
-              className="w-full rounded-lg border border-sky-900/60 bg-abyss-950/70 px-2.5 py-2 text-[11px] font-medium text-slate-100 outline-none hover:border-sky-700/70"
+              className="w-full rounded-[11px] border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-medium text-white outline-none hover:border-white/20"
             >
               {REGION_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
+                <option key={preset.id} value={preset.id} className="bg-[#081526]">
                   {preset.label}
                 </option>
               ))}
@@ -161,8 +169,11 @@ export default function LeftSidebar(props: LeftSidebarProps) {
           ) : (
             <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
               {(['north', 'south', 'west', 'east'] as const).map((dir) => (
-                <label key={dir} className="flex items-center justify-between rounded-lg bg-abyss-950/60 px-2 py-1">
-                  <span className="uppercase text-slate-500">{dir[0]}</span>
+                <label
+                  key={dir}
+                  className="flex items-center justify-between rounded-[10px] bg-black/35 px-2 py-1"
+                >
+                  <span className="uppercase text-slate-400">{dir[0]}</span>
                   <input
                     type="number"
                     value={bbox[dir]}
@@ -172,7 +183,7 @@ export default function LeftSidebar(props: LeftSidebarProps) {
                         [dir]: Number(e.target.value)
                       })
                     }
-                    className="w-12 bg-transparent text-right text-slate-200 outline-none"
+                    className="w-12 bg-transparent text-right text-white outline-none"
                   />
                 </label>
               ))}
@@ -180,62 +191,65 @@ export default function LeftSidebar(props: LeftSidebarProps) {
           )}
         </section>
 
-        <section className="control-surface rounded-xl p-3">
-          <SectionTitle icon={<Database size={13} />}>DATA SOURCE</SectionTitle>
+        <section className="ios-inset-group rounded-[16px] p-2.5">
+          <SectionHeader icon={<Database size={12} />}>Data Source & Variable</SectionHeader>
           <select
             aria-label="Ocean dataset"
             value={datasetId}
             disabled={catalogLoading}
             onChange={(event) => onDatasetChange(event.target.value)}
-            className="w-full rounded-lg border border-sky-900/60 bg-abyss-950/70 px-2.5 py-2 text-[11px] font-medium text-slate-100 outline-none hover:border-sky-700/70 disabled:opacity-50"
+            className="w-full rounded-[11px] border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-medium text-white outline-none hover:border-white/20 disabled:opacity-50"
           >
             {datasets.map((dataset) => (
-              <option key={dataset.id} value={dataset.id}>
+              <option key={dataset.id} value={dataset.id} className="bg-[#081526]">
                 {dataset.title}
               </option>
             ))}
           </select>
-          <div className="mt-2 flex items-center gap-1.5">
-            <span className="rounded-md border border-cyan-400/20 bg-cyan-400/10 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-cyan-300">
+
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <span className="rounded-full bg-ios-blue/20 px-2 py-0.5 text-[9px] font-semibold uppercase text-ios-cyan">
               {selectedDataset?.kind ?? 'grid'}
             </span>
-            <span className="min-w-0 truncate text-[9px] text-slate-500">
+            <span className="min-w-0 truncate text-[10px] text-slate-400">
               {selectedDataset?.category ?? 'Development'}
             </span>
-            <span className="ml-auto whitespace-nowrap font-mono text-[8px] text-slate-600">
-              {datasets.length} sources
+            <span className="ml-auto whitespace-nowrap font-mono text-[9px] text-slate-500">
+              {datasets.length} src
             </span>
+          </div>
+
+          <div className="mt-2 border-t border-white/10 pt-2">
+            <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-slate-400">
+              <Gauge size={11} className="text-ios-cyan" /> Variable
+            </div>
+            <select
+              aria-label="Ocean variable"
+              value={variable}
+              onChange={(event) => onVariableChange(event.target.value)}
+              className="w-full rounded-[11px] border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-medium text-white outline-none hover:border-white/20"
+            >
+              {variables.map((item) => (
+                <option key={item.key} value={item.key} className="bg-[#081526]">
+                  {item.label}
+                </option>
+              ))}
+            </select>
           </div>
         </section>
 
-        <section className="control-surface rounded-xl p-3">
-          <SectionTitle icon={<Gauge size={13} />}>VISUAL VARIABLE</SectionTitle>
-          <select
-            aria-label="Ocean variable"
-            value={variable}
-            onChange={(event) => onVariableChange(event.target.value)}
-            className="w-full rounded-lg border border-sky-900/60 bg-abyss-950/70 px-2.5 py-2 text-[11px] font-medium text-slate-100 outline-none hover:border-sky-700/70"
-          >
-            {variables.map((item) => (
-              <option key={item.key} value={item.key}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </section>
-
-        <section className="control-surface rounded-xl p-3">
-          <div className="flex items-start justify-between">
-            <SectionTitle icon={<Waves size={13} />}>DEPTH SLICE</SectionTitle>
-            <div className="flex items-center gap-1.5">
+        <section className="ios-inset-group rounded-[16px] p-2.5">
+          <div className="flex items-center justify-between">
+            <SectionHeader icon={<Waves size={12} />}>Depth Slice</SectionHeader>
+            <div className="flex items-center gap-1">
               {isSurfaceOnly && (
-                <span className="rounded border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[8px] font-semibold text-amber-300">
+                <span className="rounded-full bg-ios-orange/20 px-1.5 py-0.5 text-[8px] font-semibold text-ios-orange">
                   SURFACE
                 </span>
               )}
-              <div className="rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-2 py-1 font-mono text-[10px] font-medium text-cyan-200">
+              <span className="rounded-full bg-ios-blue/20 px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-ios-cyan">
                 {depth.toLocaleString()} m
-              </div>
+              </span>
             </div>
           </div>
           <input
@@ -247,15 +261,15 @@ export default function LeftSidebar(props: LeftSidebarProps) {
             value={depth}
             onChange={(event) => onDepthChange(Number(event.target.value))}
             style={{ ['--range-fill' as any]: `${depthPct}%` }}
-            className="w-full"
+            className="mt-1 w-full"
           />
-          <div className="mt-2 flex justify-between font-mono text-[8px] text-slate-500">
+          <div className="mt-1.5 flex justify-between font-mono text-[9px] text-slate-400">
             {[0, 150, 500, 1000, 2000].map((d) => (
               <button
                 key={d}
                 onClick={() => onDepthChange(d)}
-                className={`rounded px-1 py-0.5 hover:bg-sky-400/10 hover:text-cyan-300 ${
-                  depth === d ? 'text-cyan-300 font-bold' : ''
+                className={`rounded-md px-1.5 py-0.5 hover:bg-white/10 hover:text-white ${
+                  depth === d ? 'bg-white/12 font-semibold text-ios-cyan' : ''
                 }`}
               >
                 {d === 0 ? '0m' : d >= 1000 ? `${d / 1000}K` : d}
@@ -264,30 +278,30 @@ export default function LeftSidebar(props: LeftSidebarProps) {
           </div>
         </section>
 
-        <section className="control-surface rounded-xl p-3">
-          <SectionTitle icon={<Activity size={13} />}>TIME & PLAYBACK</SectionTitle>
-          <p className="mb-2.5 truncate rounded-lg bg-slate-950/35 px-2.5 py-1.5 font-mono text-[9px] text-slate-400">
+        <section className="ios-inset-group rounded-[16px] p-2.5">
+          <SectionHeader icon={<Activity size={12} />}>Time & Playback</SectionHeader>
+          <p className="mb-2 truncate rounded-[10px] bg-black/35 px-2.5 py-1 font-mono text-[9px] text-slate-300">
             {timeLabel}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               aria-label="Previous time step"
               onClick={() => onStep(-1)}
-              className="grid h-8 w-8 place-items-center rounded-lg border border-sky-900/50 text-slate-500 hover:bg-sky-400/10 hover:text-sky-300"
+              className="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/15 hover:text-white"
             >
               <SkipBack size={13} />
             </button>
             <button
               aria-label={isPlaying ? 'Pause timeline' : 'Play timeline'}
               onClick={onTogglePlay}
-              className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-sky-400 to-cyan-500 text-white shadow-lg shadow-sky-500/20"
+              className="grid h-8 w-8 place-items-center rounded-full bg-ios-blue text-white shadow-[0_4px_14px_rgba(10,132,255,0.45)]"
             >
-              {isPlaying ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+              {isPlaying ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
             </button>
             <button
               aria-label="Next time step"
               onClick={() => onStep(1)}
-              className="grid h-8 w-8 place-items-center rounded-lg border border-sky-900/50 text-slate-500 hover:bg-sky-400/10 hover:text-sky-300"
+              className="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/15 hover:text-white"
             >
               <SkipForward size={13} />
             </button>
@@ -295,10 +309,10 @@ export default function LeftSidebar(props: LeftSidebarProps) {
               aria-label="Timeline speed"
               value={speed}
               onChange={(event) => onSpeedChange(Number(event.target.value))}
-              className="ml-auto h-8 rounded-lg border border-sky-900/50 bg-slate-950/35 px-2 font-mono text-[9px] text-slate-400"
+              className="ml-auto h-8 rounded-full border border-white/10 bg-black/35 px-2.5 font-mono text-[10px] text-slate-200"
             >
               {[0.5, 1, 2, 4].map((value) => (
-                <option key={value} value={value}>
+                <option key={value} value={value} className="bg-[#081526]">
                   {value}×
                 </option>
               ))}
@@ -306,28 +320,27 @@ export default function LeftSidebar(props: LeftSidebarProps) {
           </div>
         </section>
 
-        <section className="control-surface rounded-xl p-3">
-          <SectionTitle icon={<Layers3 size={13} />}>MAP LAYERS</SectionTitle>
-          <div className="space-y-1">
-            {layerRows.map(([key, label, icon]) => (
-              <div
-                key={key}
-                className="flex items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-white/[0.025]"
-              >
-                <span className={layers[key] ? 'text-cyan-300' : 'text-slate-600'}>{icon}</span>
-                <span className="text-[10px] text-slate-400">{label}</span>
-                <div className="ml-auto">
-                  <Toggle checked={layers[key]} label={label} onChange={() => onToggleLayer(key)} />
-                </div>
-              </div>
-            ))}
+        <section className="ios-inset-group divide-y divide-white/[0.07] rounded-[16px] px-2.5 py-1">
+          <div className="flex items-center justify-between py-1.5">
+            <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              <Layers3 size={12} className="text-ios-cyan" /> Map Layers
+            </span>
           </div>
+          {layerRows.map(([key, label, icon]) => (
+            <div key={key} className="flex items-center gap-2 py-1.5">
+              <span className={layers[key] ? 'text-ios-cyan' : 'text-slate-500'}>{icon}</span>
+              <span className="text-[11px] text-slate-200">{label}</span>
+              <div className="ml-auto">
+                <IosSwitch checked={layers[key]} label={label} onChange={() => onToggleLayer(key)} />
+              </div>
+            </div>
+          ))}
         </section>
 
-        <section className="control-surface rounded-xl p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <SectionTitle icon={<Eye size={13} />}>HEATMAP INTENSITY</SectionTitle>
-            <span className="font-mono text-[10px] text-cyan-300">{opacityPct}%</span>
+        <section className="ios-inset-group rounded-[16px] p-2.5">
+          <div className="mb-1.5 flex items-center justify-between">
+            <SectionHeader icon={<Eye size={12} />}>Heatmap Intensity</SectionHeader>
+            <span className="font-mono text-[10px] tabular-nums text-ios-cyan">{opacityPct}%</span>
           </div>
           <input
             aria-label="Model layer opacity"

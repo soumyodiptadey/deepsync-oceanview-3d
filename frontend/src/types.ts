@@ -3,7 +3,9 @@
 export type VariableKind = string;
 export type AppTab = 'explore' | 'compare' | 'catalog';
 export type ViewerTool = 'select' | 'pan' | 'measure';
+export type CameraPreset = '3d' | 'top' | 'side';
 export type ColorPaletteId = 'thermal' | 'viridis' | 'chlorophyll';
+export type MobileSheet = 'none' | 'controls' | 'inspector';
 
 export interface BoundingBox {
   north: number;

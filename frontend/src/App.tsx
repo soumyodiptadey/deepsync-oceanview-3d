@@ -1,4 +1,12 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  BookOpen,
+  GitCompareArrows,
+  LayoutDashboard,
+  SlidersHorizontal,
+  X
+} from 'lucide-react';
 import TopNavBar from './components/TopNavBar';
 import LeftSidebar from './components/LeftSidebar';
 import RightSidebar from './components/RightSidebar';
@@ -18,6 +26,7 @@ import {
 } from './components/ViewerOverlays';
 import {
   MOCK_DATASET,
+  canonicalVariable,
   fetchArgoFloats,
   fetchComparison,
   fetchCurrentField,
@@ -30,6 +39,7 @@ import type {
   AppTab,
   ArgoFloat,
   BoundingBox,
+  CameraPreset,
   ColorPaletteId,
   ComparisonReadout,
   CurrentVector,
@@ -37,6 +47,7 @@ import type {
   GliderTrack,
   GridPoint,
   LayerToggles,
+  MobileSheet,
   ModelSubset,
   NotificationItem,
   VariableKind,
@@ -44,7 +55,7 @@ import type {
 } from './types';
 
 function formatDataTimestamp(timeISO: string | null): string {
-  if (!timeISO) return 'Awaiting dataset timestamp';
+  if (!timeISO) return 'Awaiting timestamp';
   const timestamp = new Date(timeISO);
   if (Number.isNaN(timestamp.getTime())) return timeISO;
   return `${timestamp.toISOString().replace('T', ' ').slice(0, 16)} UTC`;
@@ -65,6 +76,7 @@ function timelineDaysFor(timeISO: string | null, availableTimes: string[]): stri
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('explore');
+  const [mobileSheet, setMobileSheet] = useState<MobileSheet>('none');
   const [datasets, setDatasets] = useState<DatasetDefinition[]>([MOCK_DATASET]);
   const [datasetId, setDatasetId] = useState('mock');
   const [variable, setVariable] = useState<VariableKind>('temperature');
@@ -82,11 +94,12 @@ export default function App() {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [timelineStep, setTimelineStep] = useState(4); // 0..4 (4 = Latest, timeOffset = 0)
-  const timeOffset = timelineStep - 4; // -4..0
+  const [timelineStep, setTimelineStep] = useState(4);
+  const timeOffset = timelineStep - 4;
 
-  const [opacity, setOpacity] = useState(0.75);
+  const [opacity, setOpacity] = useState(0.78);
   const [resetToken, setResetToken] = useState(0);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('3d');
   const [tool, setTool] = useState<ViewerTool>('select');
   const [palette, setPalette] = useState<ColorPaletteId>('thermal');
   const [percentileClip, setPercentileClip] = useState(true);
@@ -118,10 +131,15 @@ export default function App() {
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
-  const pushNotice = useCallback((title: string, detail: string, level: NotificationItem['level'] = 'info') => {
-    const timestamp = new Date().toISOString().slice(11, 19);
-    setNotifications((prev) => [{ id: `${Date.now()}-${Math.random()}`, timestamp, title, detail, level }, ...prev].slice(0, 15));
-  }, []);
+  const pushNotice = useCallback(
+    (title: string, detail: string, level: NotificationItem['level'] = 'info') => {
+      const timestamp = new Date().toISOString().slice(11, 19);
+      setNotifications((prev) =>
+        [{ id: `${Date.now()}-${Math.random()}`, timestamp, title, detail, level }, ...prev].slice(0, 15)
+      );
+    },
+    []
+  );
 
   const selectedDataset = useMemo(
     () => datasets.find((dataset) => dataset.id === datasetId) ?? datasets[0],
@@ -148,7 +166,6 @@ export default function App() {
         variable === 'ASST')
   );
 
-  // Initial catalog load
   useEffect(() => {
     let cancelled = false;
     fetchDatasets()
@@ -176,7 +193,6 @@ export default function App() {
     };
   }, [pushNotice]);
 
-  // Fetch Argo floats & glider tracks whenever bbox changes
   useEffect(() => {
     let cancelled = false;
     Promise.allSettled([fetchArgoFloats(variable, 10, bbox), fetchGliderTracks(bbox)]).then(
@@ -191,7 +207,6 @@ export default function App() {
     };
   }, [bbox, variable]);
 
-  // Fetch 3D model / satellite grid subset
   useEffect(() => {
     if (!selectedDataset || selectedDataset.kind !== 'grid' || !variable) {
       setGridData(null);
@@ -234,7 +249,6 @@ export default function App() {
     };
   }, [deferredDepth, selectedDataset, variable, bbox, timeOffset, pushNotice]);
 
-  // Fetch U/V current vectors for particle advection
   useEffect(() => {
     if (!layers.showCurrents) return;
     let cancelled = false;
@@ -253,7 +267,6 @@ export default function App() {
     };
   }, [layers.showCurrents, selectedDataset?.id, deferredDepth, bbox, timeOffset]);
 
-  // Timeline playback loop advancing real discrete slices 0..4
   useEffect(() => {
     if (!isPlaying) return;
     const delayMs = Math.max(700, Math.round(2400 / speed));
@@ -266,8 +279,11 @@ export default function App() {
   const handleDatasetChange = (nextId: string) => {
     const next = datasets.find((dataset) => dataset.id === nextId);
     if (!next) return;
+    // Preserve matching physical variable kind when switching datasets
+    const currentKind = canonicalVariable(variable);
+    const matchingVar = next.variables.find((v) => canonicalVariable(v.name) === currentKind);
     setDatasetId(nextId);
-    setVariable(next.default_variable);
+    setVariable(matchingVar ? matchingVar.name : next.default_variable);
     setGridData(null);
     setReadout(null);
     setProbedPoint(null);
@@ -305,7 +321,10 @@ export default function App() {
     if (!gridData) return;
     const header = 'lat,lon,depth_m,value,unit,dataset_id,variable\n';
     const rows = gridData.points
-      .map((p) => `${p.lat},${p.lon},${p.depth},${p.value},"${gridData.unit}",${gridData.datasetId},${gridData.variable}`)
+      .map(
+        (p) =>
+          `${p.lat},${p.lon},${p.depth},${p.value},"${gridData.unit}",${gridData.datasetId},${gridData.variable}`
+      )
       .join('\n');
     const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -323,7 +342,7 @@ export default function App() {
   const sourceStatus = dataLoading
     ? 'Loading INCOIS subset…'
     : gridData
-      ? `${gridData.sourceMode === 'live' ? 'Live' : gridData.sourceMode === 'cached' ? 'Cached' : 'Synthesized'} · ${gridData.points.length.toLocaleString()} values${
+      ? `${gridData.sourceMode === 'live' ? 'Live' : gridData.sourceMode === 'cached' ? 'Cached' : 'Synthesized'} · ${gridData.points.length.toLocaleString()} pts${
           gridData.timeISO ? ` · ${gridData.timeISO.slice(0, 10)}` : ''
         }`
       : selectedDataset?.kind === 'point'
@@ -331,12 +350,16 @@ export default function App() {
         : 'No grid loaded';
 
   return (
-    <div className="flex h-screen w-screen flex-col text-[13px]">
+    <div className="flex h-screen w-screen flex-col overflow-hidden text-[13px]">
       <TopNavBar
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={(tab) => {
+          setActiveTab(tab);
+          setMobileSheet('none');
+        }}
         dateTimeLabel={currentDateLabel}
-        connectionLabel={dataLoading ? 'Fetching INCOIS' : 'INCOIS connected'}
+        connectionLabel={dataLoading ? 'Syncing INCOIS' : 'INCOIS Ready'}
+        isFetching={dataLoading}
         notifications={notifications}
         onClearNotifications={() => setNotifications([])}
         palette={palette}
@@ -372,50 +395,55 @@ export default function App() {
           }}
         />
       ) : (
-        <div className="flex min-h-0 flex-1 gap-3 p-3">
-          <LeftSidebar
-            datasets={datasets}
-            datasetId={datasetId}
-            onDatasetChange={handleDatasetChange}
-            catalogLoading={catalogLoading}
-            variables={variables}
-            variable={variable}
-            onVariableChange={setVariable}
-            depth={depth}
-            onDepthChange={setDepth}
-            regionId={regionId}
-            bbox={bbox}
-            onRegionPresetChange={(nextId) => {
-              const found = REGION_PRESETS.find((r) => r.id === nextId);
-              if (found) {
-                setRegionId(found.id);
-                setBbox(found.bbox);
-              }
-            }}
-            onCustomBboxChange={(next) => {
-              if (next.north > next.south && next.east > next.west) {
-                setBbox(next);
-              }
-            }}
-            isPlaying={isPlaying}
-            onTogglePlay={() => setIsPlaying((previous) => !previous)}
-            onStep={(direction) => setTimelineStep((prev) => Math.min(4, Math.max(0, prev + direction)))}
-            speed={speed}
-            onSpeedChange={setSpeed}
-            timeLabel={currentDateLabel}
-            layers={layers}
-            onToggleLayer={(key) => setLayers((previous) => ({ ...previous, [key]: !previous[key] }))}
-            opacity={opacity}
-            onOpacityChange={setOpacity}
-            onResetView={() => {
-              setResetToken((previous) => previous + 1);
-              setMeasurePoints([]);
-              setMeasureSummary(null);
-            }}
-          />
+        <div className="relative flex min-h-0 flex-1 gap-3 p-2.5 pb-16 md:p-3 md:pb-3">
+          {/* Desktop Left Sidebar */}
+          <div className="hidden lg:flex">
+            <LeftSidebar
+              datasets={datasets}
+              datasetId={datasetId}
+              onDatasetChange={handleDatasetChange}
+              catalogLoading={catalogLoading}
+              variables={variables}
+              variable={variable}
+              onVariableChange={setVariable}
+              depth={depth}
+              onDepthChange={setDepth}
+              regionId={regionId}
+              bbox={bbox}
+              onRegionPresetChange={(nextId) => {
+                const found = REGION_PRESETS.find((r) => r.id === nextId);
+                if (found) {
+                  setRegionId(found.id);
+                  setBbox(found.bbox);
+                }
+              }}
+              onCustomBboxChange={(next) => {
+                if (next.north > next.south && next.east > next.west) {
+                  setBbox(next);
+                }
+              }}
+              isPlaying={isPlaying}
+              onTogglePlay={() => setIsPlaying((previous) => !previous)}
+              onStep={(direction) => setTimelineStep((prev) => Math.min(4, Math.max(0, prev + direction)))}
+              speed={speed}
+              onSpeedChange={setSpeed}
+              timeLabel={currentDateLabel}
+              layers={layers}
+              onToggleLayer={(key) => setLayers((previous) => ({ ...previous, [key]: !previous[key] }))}
+              opacity={opacity}
+              onOpacityChange={setOpacity}
+              onResetView={() => {
+                setCameraPreset('3d');
+                setResetToken((previous) => previous + 1);
+                setMeasurePoints([]);
+                setMeasureSummary(null);
+              }}
+            />
+          </div>
 
-          <main className="flex min-w-0 flex-1 flex-col gap-3">
-            <div className="ocean-panel relative flex-1 overflow-hidden rounded-2xl">
+          {/* Center 3D Ocean Viewport */}
+          <main className="flex min-w-0 flex-1 flex-col gap-2.5">
+            <div className="ios-glass relative flex-1 overflow-hidden rounded-[24px]">
               <OceanCanvas
                 bbox={bbox}
                 floats={floats}
@@ -442,6 +470,7 @@ export default function App() {
                 modelOpacity={opacity}
                 sliceDepthM={depth}
                 resetToken={resetToken}
+                cameraPreset={cameraPreset}
                 gridData={gridData}
                 tool={tool}
                 palette={palette}
@@ -452,6 +481,7 @@ export default function App() {
                   setMeasureSummary(summary);
                 }}
               />
+
               <RegionLabels bbox={bbox} />
               {activeVariableDef ? (
                 <DepthLegend
@@ -463,6 +493,7 @@ export default function App() {
               ) : null}
               <CompassBadge />
               <MapSymbolsLegend layers={layers} />
+
               <ViewerToolbar
                 tool={tool}
                 onToolChange={(nextTool) => {
@@ -472,8 +503,15 @@ export default function App() {
                     setMeasureSummary(null);
                   }
                 }}
-                onRecenter={() => setResetToken((prev) => prev + 1)}
+                cameraPreset={cameraPreset}
+                onCameraPresetChange={setCameraPreset}
+                onRecenter={() => {
+                  setCameraPreset('3d');
+                  setTool('select');
+                  setResetToken((prev) => prev + 1);
+                }}
               />
+
               <ProbeReadoutPill
                 probedPoint={probedPoint}
                 measureSummary={measureSummary}
@@ -485,24 +523,42 @@ export default function App() {
                 }}
               />
 
-              <div className="absolute left-5 top-5 flex items-center gap-2 rounded-xl border border-sky-400/15 bg-abyss-950/60 px-3 py-2 backdrop-blur-xl">
-                <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_#22d3ee]" />
-                <span className="text-[9px] font-semibold tracking-[0.14em] text-slate-300">INDIAN OCEAN</span>
-                <span className="text-[9px] text-slate-500">
+              {/* Top-left Dynamic Region Pill */}
+              <div className="ios-pill absolute left-3.5 top-3.5 flex items-center gap-2 rounded-full px-3 py-1.5">
+                <span className="h-2 w-2 rounded-full bg-ios-cyan shadow-[0_0_8px_#5AC8FA]" />
+                <span className="text-[9px] font-semibold tracking-[0.12em] text-white">INDIAN OCEAN</span>
+                <span className="hidden font-mono text-[9px] text-slate-400 sm:inline">
                   {bbox.south}°–{bbox.north}°N · {bbox.west}°–{bbox.east}°E
                 </span>
               </div>
 
-              <div className="absolute bottom-5 right-5 max-w-[390px] rounded-xl border border-sky-400/15 bg-abyss-950/70 px-3.5 py-2.5 shadow-panel backdrop-blur-xl">
+              {/* Bottom-right Active Dataset Status Pill */}
+              <div className="ios-glass absolute bottom-3.5 right-3.5 hidden max-w-[330px] rounded-[16px] px-3 py-2 sm:block">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-sky-400/10 px-1.5 py-0.5 text-[8px] font-bold tracking-wider text-sky-300">
-                    ACTIVE
+                  <span className="rounded-full bg-ios-blue/20 px-2 py-0.5 text-[8px] font-semibold uppercase text-ios-cyan">
+                    Active
                   </span>
-                  <p className="truncate text-[10px] font-medium text-slate-200">{selectedDataset?.title}</p>
+                  <p className="truncate text-[10px] font-medium text-white">{selectedDataset?.title}</p>
                 </div>
-                <p className={`mt-1 text-[9px] ${dataError ? 'text-orange-300' : 'text-emerald-300'}`}>
+                <p className={`mt-0.5 text-[9px] ${dataError ? 'text-ios-orange' : 'text-ios-green'}`}>
                   {dataError ?? sourceStatus}
                 </p>
+              </div>
+
+              {/* Mobile/Tablet Floating Sheet Triggers (< lg) */}
+              <div className="absolute right-3.5 bottom-3.5 flex gap-1.5 sm:bottom-[68px] lg:hidden">
+                <button
+                  onClick={() => setMobileSheet((s) => (s === 'controls' ? 'none' : 'controls'))}
+                  className="ios-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-white"
+                >
+                  <SlidersHorizontal size={12} className="text-ios-cyan" /> Controls
+                </button>
+                <button
+                  onClick={() => setMobileSheet((s) => (s === 'inspector' ? 'none' : 'inspector'))}
+                  className="ios-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-white"
+                >
+                  <Activity size={12} className="text-ios-green" /> Inspector
+                </button>
               </div>
 
               {showFloatModal && selectedFloat ? (
@@ -529,18 +585,161 @@ export default function App() {
             />
           </main>
 
-          <RightSidebar
-            readout={readout}
-            profile={selectedFloat?.profile ?? []}
-            selectedGlider={selectedGlider}
-            variableLabel={activeVariableDef?.label ?? variable}
-            gridData={gridData}
-            floatCount={floats.length}
-            gliderCount={gliders.length}
-            onExportCsv={handleExportCsv}
-          />
+          {/* Desktop Right Sidebar */}
+          <div className="hidden lg:flex">
+            <RightSidebar
+              readout={readout}
+              profile={selectedFloat?.profile ?? []}
+              floats={floats}
+              gliders={gliders}
+              selectedFloatId={selectedFloat?.id ?? null}
+              selectedGlider={selectedGlider}
+              onQuickSelectFloat={(f) => {
+                setSelectedFloat(f);
+                setSelectedGlider(null);
+                setShowGliderModal(false);
+                setShowFloatModal(true);
+              }}
+              onQuickSelectGlider={(g) => {
+                setSelectedGlider(g);
+                setSelectedFloat(null);
+                setShowFloatModal(false);
+                setShowGliderModal(true);
+              }}
+              variableLabel={activeVariableDef?.label ?? variable}
+              gridData={gridData}
+              onExportCsv={handleExportCsv}
+            />
+          </div>
+
+          {/* Mobile/Tablet iOS Pull-Up Sheet Overlay */}
+          {mobileSheet !== 'none' && (
+            <div
+              className="fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-sm lg:hidden"
+              onClick={() => setMobileSheet('none')}
+            >
+              <div
+                className="ios-glass flex max-h-[82vh] w-full flex-col rounded-t-[28px] p-3.5 pb-6"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="w-8" />
+                  <span className="h-1 w-10 rounded-full bg-white/30" />
+                  <button
+                    aria-label="Close sheet"
+                    onClick={() => setMobileSheet('none')}
+                    className="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-slate-300"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  {mobileSheet === 'controls' ? (
+                    <LeftSidebar
+                      className="w-full"
+                      datasets={datasets}
+                      datasetId={datasetId}
+                      onDatasetChange={handleDatasetChange}
+                      catalogLoading={catalogLoading}
+                      variables={variables}
+                      variable={variable}
+                      onVariableChange={setVariable}
+                      depth={depth}
+                      onDepthChange={setDepth}
+                      regionId={regionId}
+                      bbox={bbox}
+                      onRegionPresetChange={(nextId) => {
+                        const found = REGION_PRESETS.find((r) => r.id === nextId);
+                        if (found) {
+                          setRegionId(found.id);
+                          setBbox(found.bbox);
+                        }
+                      }}
+                      onCustomBboxChange={(next) => {
+                        if (next.north > next.south && next.east > next.west) {
+                          setBbox(next);
+                        }
+                      }}
+                      isPlaying={isPlaying}
+                      onTogglePlay={() => setIsPlaying((previous) => !previous)}
+                      onStep={(direction) =>
+                        setTimelineStep((prev) => Math.min(4, Math.max(0, prev + direction)))
+                      }
+                      speed={speed}
+                      onSpeedChange={setSpeed}
+                      timeLabel={currentDateLabel}
+                      layers={layers}
+                      onToggleLayer={(key) =>
+                        setLayers((previous) => ({ ...previous, [key]: !previous[key] }))
+                      }
+                      opacity={opacity}
+                      onOpacityChange={setOpacity}
+                      onResetView={() => {
+                        setCameraPreset('3d');
+                        setResetToken((previous) => previous + 1);
+                      }}
+                    />
+                  ) : (
+                    <RightSidebar
+                      className="w-full"
+                      readout={readout}
+                      profile={selectedFloat?.profile ?? []}
+                      floats={floats}
+                      gliders={gliders}
+                      selectedFloatId={selectedFloat?.id ?? null}
+                      selectedGlider={selectedGlider}
+                      onQuickSelectFloat={(f) => {
+                        setSelectedFloat(f);
+                        setSelectedGlider(null);
+                        setMobileSheet('none');
+                        setShowFloatModal(true);
+                      }}
+                      onQuickSelectGlider={(g) => {
+                        setSelectedGlider(g);
+                        setSelectedFloat(null);
+                        setMobileSheet('none');
+                        setShowGliderModal(true);
+                      }}
+                      variableLabel={activeVariableDef?.label ?? variable}
+                      gridData={gridData}
+                      onExportCsv={handleExportCsv}
+                    />
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
+
+      {/* Mobile Native iOS Bottom Tab Bar (< md) */}
+      <nav
+        aria-label="Mobile Navigation"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-[58px] items-center justify-around border-t border-white/12 bg-[#050d18]/85 px-4 backdrop-blur-2xl md:hidden"
+      >
+        {[
+          { id: 'explore' as AppTab, label: 'Explore', icon: LayoutDashboard },
+          { id: 'compare' as AppTab, label: 'Compare', icon: GitCompareArrows },
+          { id: 'catalog' as AppTab, label: 'Catalog', icon: BookOpen }
+        ].map(({ id, label, icon: Icon }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              onClick={() => {
+                setActiveTab(id);
+                setMobileSheet('none');
+              }}
+              className={`flex flex-col items-center gap-0.5 px-4 py-1 ${
+                active ? 'text-ios-blue' : 'text-slate-400'
+              }`}
+            >
+              <Icon size={18} />
+              <span className="text-[10px] font-medium">{label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

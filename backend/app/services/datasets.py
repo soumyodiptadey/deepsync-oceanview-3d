@@ -1,11 +1,4 @@
-"""INCOIS ERDDAP catalog, bounded subsetting, and serverless-safe multi-tier cache.
-
-Reads pre-installed official ERDDAP metadata from datasets/metadata/ and
-pre-bundled real INCOIS payloads from datasets/seed_cache/ (or datasets/cache/).
-Runtime downloads write to a writable directory (/tmp/deepsync_cache on read-only
-serverless hosts or datasets/cache locally), with automatic fallback to cached
-or physics-informed data if erddap.incois.gov.in is unreachable.
-"""
+"""INCOIS ERDDAP catalog, bounded subsetting, and serverless-safe multi-tier cache."""
 
 from __future__ import annotations
 
@@ -15,10 +8,10 @@ import math
 import os
 import ssl
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from urllib.error import URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
@@ -27,7 +20,6 @@ import numpy as np
 from app.processing.mock_data import (
     generate_current_vectors,
     generate_glider_tracks,
-    list_argo_floats as mock_argo_floats,
     synthesize_variable_grid,
 )
 from app.schemas import ArgoFloat, BoundingBox, CurrentVector, DepthProfilePoint
@@ -43,7 +35,6 @@ def _resolve_write_cache_root() -> Path:
     env_dir = os.getenv("DEEPSYNC_CACHE_DIR")
     if env_dir:
         return Path(env_dir)
-    # Vercel & serverless environments mount the code bundle read-only.
     if os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
         return Path(tempfile.gettempdir()) / "deepsync_cache"
     return LOCAL_CACHE_ROOT
@@ -204,7 +195,11 @@ def _find_existing_cache(url: str) -> Path | None:
     return None
 
 
-def _download_json(url: str, max_age: timedelta = timedelta(hours=1)) -> tuple[dict[str, Any], bool, bool]:
+def _download_json(
+    url: str,
+    max_age: timedelta = timedelta(hours=1),
+    timeout_sec: int = 5,
+) -> tuple[dict[str, Any], bool, bool]:
     """Return payload, cache_hit, tls_verified."""
     existing = _find_existing_cache(url)
     if existing is not None:
@@ -215,7 +210,7 @@ def _download_json(url: str, max_age: timedelta = timedelta(hours=1)) -> tuple[d
     request = Request(url, headers={"User-Agent": "DEEPSYNC-OceanView3D/2.0"})
     tls_verified = True
     try:
-        with urlopen(request, timeout=12, context=ssl.create_default_context()) as response:
+        with urlopen(request, timeout=timeout_sec, context=ssl.create_default_context()) as response:
             payload = json.load(response)
     except Exception as exc:
         allow_fallback = os.getenv("INCOIS_ALLOW_INSECURE_TLS", "1") != "0"
@@ -223,7 +218,7 @@ def _download_json(url: str, max_age: timedelta = timedelta(hours=1)) -> tuple[d
         if allow_fallback and certificate_error and urlsplit(url).hostname == ERDDAP_HOST:
             try:
                 tls_verified = False
-                with urlopen(request, timeout=12, context=ssl._create_unverified_context()) as response:
+                with urlopen(request, timeout=timeout_sec, context=ssl._create_unverified_context()) as response:
                     payload = json.load(response)
             except Exception as inner_exc:
                 if existing is not None:
@@ -242,7 +237,7 @@ def _download_json(url: str, max_age: timedelta = timedelta(hours=1)) -> tuple[d
         temporary.write_text(json.dumps(payload), encoding="utf-8")
         temporary.replace(write_path)
     except OSError:
-        pass  # Never crash if filesystem write fails
+        pass
     return payload, False, tls_verified
 
 
@@ -269,12 +264,12 @@ def _grid_query(dataset: dict[str, Any], variable: str, bbox: BoundingBox, depth
         else:
             constraints.append("[0]")
     query = variable + "".join(constraints)
-    # Current INCOIS Tomcat rejects literal square brackets in request targets.
     return f"{dataset['access_url']}.json?{quote(query, safe='():,')}"
 
 
-def _apply_temporal_step(points: list[dict[str, float]], time_iso: str | None, time_offset: int) -> tuple[list[dict[str, float]], str | None]:
-    """Shift a base field smoothly along historical time_offset (-1..-4 days) for temporal playback."""
+def _apply_temporal_step(
+    points: list[dict[str, float]], time_iso: str | None, time_offset: int
+) -> tuple[list[dict[str, float]], str | None]:
     if time_offset == 0:
         return points, time_iso
 
@@ -339,7 +334,7 @@ def fetch_grid_subset(
     var_meta = next((v for v in dataset["variables"] if v["name"] == variable), {"unit": ""})
 
     try:
-        payload, cache_hit, tls_verified = _download_json(url)
+        payload, cache_hit, tls_verified = _download_json(url, timeout_sec=7)
         table = payload.get("table", {})
         columns = table.get("columnNames", [])
         units = table.get("columnUnits", [])
@@ -399,7 +394,6 @@ def fetch_grid_subset(
             "source_mode": "cached" if cache_hit else "live",
         }
     except DatasetError:
-        # Graceful fallback when INCOIS is offline and no matching cache exists for this custom bbox/variable
         synth = synthesize_variable_grid(
             dataset_title=dataset["title"],
             variable=variable,
@@ -436,8 +430,52 @@ def _tabledap_url(columns: list[str], constraints: list[str]) -> str:
     return f"{ERDDAP_BASE}/tabledap/Indian_ARGO_Floats.json?{quote(query, safe=',&=~():|.-')}"
 
 
+def _fetch_single_argo_profile(idx: int, position: dict[str, Any]) -> ArgoFloat | None:
+    platform = str(position["PLATFORM_NUMBER"])
+    observed_at = str(position["time"])
+    profile_url = _tabledap_url(
+        ["PRES", "PRES_ADJUSTED", "TEMP", "TEMP_ADJUSTED", "PSAL", "PSAL_ADJUSTED"],
+        [f'PLATFORM_NUMBER="{platform}"', f'time={observed_at}'],
+    )
+    try:
+        profile_payload, _, _ = _download_json(profile_url, max_age=timedelta(days=1), timeout_sec=5)
+    except DatasetError:
+        return None
+    profile_columns = profile_payload.get("table", {}).get("columnNames", [])
+    profile = []
+    for row in profile_payload.get("table", {}).get("rows", []):
+        sample = dict(zip(profile_columns, row))
+        pressure = sample.get("PRES_ADJUSTED") if sample.get("PRES_ADJUSTED") is not None else sample.get("PRES")
+        temperature = sample.get("TEMP_ADJUSTED") if sample.get("TEMP_ADJUSTED") is not None else sample.get("TEMP")
+        salinity = sample.get("PSAL_ADJUSTED") if sample.get("PSAL_ADJUSTED") is not None else sample.get("PSAL")
+        if pressure is None or temperature is None:
+            continue
+        profile.append(
+            DepthProfilePoint(
+                depth=round(float(pressure), 1),
+                model=round(float(temperature), 2),
+                observation=round(float(temperature), 2),
+                salinity=round(float(salinity), 2) if salinity is not None else None,
+            )
+        )
+    if not profile:
+        return None
+    profile.sort(key=lambda p: p.depth)
+    observation_time = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+    status = "Active" if datetime.now(timezone.utc) - observation_time <= timedelta(days=30) else "Delayed"
+    return ArgoFloat(
+        id=platform,
+        lat=round(float(position["latitude"]), 3),
+        lon=round(float(position["longitude"]), 3),
+        last_observation_iso=observed_at,
+        status=status,
+        cycle_number=100 + idx,
+        profile=profile,
+    )
+
+
 def fetch_argo_floats(bbox: BoundingBox, count: int = 8) -> list[ArgoFloat]:
-    """Fetch current Argo positions, then retrieve each real vertical profile."""
+    """Fetch current Argo positions, then retrieve vertical profiles in parallel."""
     position_url = _tabledap_url(
         ["PLATFORM_NUMBER", "latitude", "longitude", "time"],
         [
@@ -449,51 +487,26 @@ def fetch_argo_floats(bbox: BoundingBox, count: int = 8) -> list[ArgoFloat]:
             f'orderByLimit("{count}")',
         ],
     )
-    payload, _, _ = _download_json(position_url, max_age=timedelta(hours=6))
+    payload, _, _ = _download_json(position_url, max_age=timedelta(hours=6), timeout_sec=5)
     columns = payload.get("table", {}).get("columnNames", [])
-    positions = [dict(zip(columns, row)) for row in payload.get("table", {}).get("rows", [])]
-    floats = []
-    for idx, position in enumerate(positions[:count]):
-        platform = str(position["PLATFORM_NUMBER"])
-        observed_at = str(position["time"])
-        profile_url = _tabledap_url(
-            ["PRES", "PRES_ADJUSTED", "TEMP", "TEMP_ADJUSTED", "PSAL", "PSAL_ADJUSTED"],
-            [f'PLATFORM_NUMBER="{platform}"', f'time={observed_at}'],
-        )
-        profile_payload, _, _ = _download_json(profile_url, max_age=timedelta(days=1))
-        profile_columns = profile_payload.get("table", {}).get("columnNames", [])
-        profile = []
-        for row in profile_payload.get("table", {}).get("rows", []):
-            sample = dict(zip(profile_columns, row))
-            pressure = sample.get("PRES_ADJUSTED") or sample.get("PRES")
-            temperature = sample.get("TEMP_ADJUSTED") or sample.get("TEMP")
-            salinity = sample.get("PSAL_ADJUSTED") or sample.get("PSAL")
-            if pressure is None or temperature is None:
-                continue
-            profile.append(
-                DepthProfilePoint(
-                    depth=float(pressure),
-                    model=float(temperature),
-                    observation=float(temperature),
-                    salinity=float(salinity) if salinity is not None else None,
-                )
-            )
-        if not profile:
-            continue
-        observation_time = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
-        status = "Active" if datetime.now(timezone.utc) - observation_time <= timedelta(days=30) else "Delayed"
-        floats.append(
-            ArgoFloat(
-                id=platform,
-                lat=float(position["latitude"]),
-                lon=float(position["longitude"]),
-                last_observation_iso=observed_at,
-                status=status,
-                cycle_number=100 + idx,
-                profile=profile,
-            )
-        )
-    return floats
+    positions = [dict(zip(columns, row)) for row in payload.get("table", {}).get("rows", [])][:count]
+    if not positions:
+        return []
+
+    results: list[tuple[int, ArgoFloat]] = []
+    with ThreadPoolExecutor(max_workers=min(6, len(positions))) as pool:
+        future_map = {
+            pool.submit(_fetch_single_argo_profile, idx, pos): idx
+            for idx, pos in enumerate(positions)
+        }
+        for fut in as_completed(future_map):
+            idx = future_map[fut]
+            item = fut.result()
+            if item is not None:
+                results.append((idx, item))
+
+    results.sort(key=lambda pair: pair[0])
+    return [item for _, item in results]
 
 
 def fetch_current_field(

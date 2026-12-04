@@ -1,0 +1,1 @@
+{"table": {"columnNames": ["PRES", "PRES_ADJUSTED", "TEMP", "TEMP_ADJUSTED", "PSAL", "PSAL_ADJUSTED"], "columnTypes": ["float", "float", "float", "float", "float", "float"], "columnUnits": ["decibar", "decibar", "degree_Celsius", "degree_Celsius", "PSU", "PSU"], "rows": [[3052.2, null, 12.61, null, 33.976, null], [3052.3, null, 12.873, null, 33.833, null]]}}

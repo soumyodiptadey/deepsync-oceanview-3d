@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import unittest
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.schemas import BoundingBox
+from app.services.datasets import DatasetError, _grid_query, get_dataset, list_datasets
+
+
+class DatasetCatalogTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+
+    def test_all_official_sources_are_installed(self):
+        datasets = list_datasets()
+        self.assertEqual(len(datasets), 16)
+        self.assertEqual(sum(item["kind"] == "point" for item in datasets), 1)
+
+    def test_griddap_query_encodes_brackets_for_incois_tomcat(self):
+        dataset = get_dataset("incois_oceansat2_datasets")
+        url = _grid_query(dataset, "CHL", BoundingBox(north=15, south=10, east=75, west=70), 0)
+        self.assertIn("%5B", url)
+        self.assertNotIn("[", url)
+
+    def test_unknown_variable_is_rejected_before_network_access(self):
+        dataset = get_dataset("incois_oceansat2_datasets")
+        with self.assertRaises(DatasetError):
+            _grid_query(dataset, "NOT_A_VARIABLE", BoundingBox(north=15, south=10, east=75, west=70), 0)
+
+    def test_health_and_schemas_endpoints(self):
+        res = self.client.get("/api/v1/health")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["status"], "ok")
+
+        schemas = self.client.get("/api/v1/datasets/schemas")
+        self.assertEqual(schemas.status_code, 200)
+        self.assertIn("netcdf_metadata", schemas.json())
+        self.assertIn("CREATE TABLE platforms", schemas.json()["postgis_sql"])
+
+    def test_gliders_and_currents_and_mock_subset(self):
+        gliders = self.client.get("/api/v1/observations/gliders")
+        self.assertEqual(gliders.status_code, 200)
+        self.assertGreaterEqual(len(gliders.json()), 2)
+
+        subset = self.client.post(
+            "/api/v1/model/subset",
+            json={
+                "dataset_id": "mock",
+                "variable": "temperature",
+                "depth_min": 100,
+                "depth_max": 100,
+                "bbox": {"north": 22, "south": 4, "east": 92, "west": 60},
+                "time_iso": "2026-08-26T00:00:00Z",
+                "time_offset": -1,
+            },
+        )
+        self.assertEqual(subset.status_code, 200)
+        body = subset.json()
+        self.assertGreater(len(body["points"]), 50)
+        self.assertIn("p05_value", body)
+
+    def test_cached_incois_grid_and_batch_compare(self):
+        subset = self.client.post(
+            "/api/v1/model/subset",
+            json={
+                "dataset_id": "incois_argo_10d_VAM",
+                "variable": "TEMP",
+                "depth_min": 500,
+                "depth_max": 500,
+                "bbox": {"north": 22, "south": 4, "east": 92, "west": 60},
+                "time_iso": "2026-08-26T00:00:00Z",
+                "time_offset": 0,
+            },
+        )
+        self.assertEqual(subset.status_code, 200)
+        self.assertGreater(len(subset.json()["points"]), 10)
+
+        batch = self.client.post(
+            "/api/v1/analytics/batch-compare",
+            json={
+                "dataset_id": "mock",
+                "variable": "temperature",
+                "at_depth": 500,
+                "bbox": {"north": 22, "south": 4, "east": 92, "west": 60},
+                "time_offset": 0,
+            },
+        )
+        self.assertEqual(batch.status_code, 200)
+        self.assertGreater(len(batch.json()["comparisons"]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

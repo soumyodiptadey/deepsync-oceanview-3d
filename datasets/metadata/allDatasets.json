@@ -1,0 +1,26 @@
+{
+  "table": {
+    "columnNames": ["datasetID", "title", "institution", "cdm_data_type", "griddap", "tabledap"],
+    "columnTypes": ["String", "String", "String", "String", "String", "String"],
+    "columnUnits": [null, null, null, null, null, null],
+    "rows": [
+      ["allDatasets", "* The List of All Active Datasets in this ERDDAP *", "INCOIS", "Other", "", "https://erddap.incois.gov.in/erddap/tabledap/allDatasets"],
+      ["AMSRE_MONTHLY_GLOBAL", "AMSRE Monthly Global Data", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/AMSRE_MONTHLY_GLOBAL", ""],
+      ["ascat_daily_datasets", "Daily ASCAT global wind field", "ifremer", "Grid", "https://erddap.incois.gov.in/erddap/griddap/ascat_daily_datasets", ""],
+      ["NOAA_AVHRR_AMSR_datasets", "Daily-OI-V2, final, Data (Ship, Buoy, AMSR-E, AVHRR, GSFC-ice)", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/NOAA_AVHRR_AMSR_datasets", ""],
+      ["incois_argo_10day_McCreary", "INCOIS ARGO 10 Day data Kessler-McCreary Methodology", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_argo_10day_McCreary", ""],
+      ["incois_argo_10d_VAM", "INCOIS ARGO 10 day data Variational Analysis Methodology", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_argo_10d_VAM", ""],
+      ["incois_argo_mnt_McCreary", "INCOIS ARGO Monthly data Kessler-McCreary Methodology", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_argo_mnt_McCreary", ""],
+      ["incois_argo_mnt_VAM", "INCOIS ARGO Monthly data Variational Analysis Methodology", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_argo_mnt_VAM", ""],
+      ["incois_argo_sst_weekly", "INCOIS argo SST data Weekly", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_argo_sst_weekly", ""],
+      ["incois_oceansat2_datasets", "INCOIS Oceansat 2 OCM Data", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_oceansat2_datasets", ""],
+      ["incois_quickscat_daily_datasets", "INCOIS Quickscat Daily Data", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_quickscat_daily_datasets", ""],
+      ["incois_quickscat_mnt_datasets", "INCOIS Quickscat Monthly Data", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_quickscat_mnt_datasets", ""],
+      ["incois_tmi_3day_datasets", "INCOIS TMI 3Day Data", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_tmi_3day_datasets", ""],
+      ["incois_valueadded_products_datasets", "INCOIS Value Added Products", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/incois_valueadded_products_datasets", ""],
+      ["Indian_ARGO_Floats", "INDIAN ARGO Floats Data", "INCOIS", "Point", "", "https://erddap.incois.gov.in/erddap/tabledap/Indian_ARGO_Floats"],
+      ["IRS_chlorophyll_datasets", "IRS P4 OCM-Chlorophyll", "INCOIS", "Grid", "https://erddap.incois.gov.in/erddap/griddap/IRS_chlorophyll_datasets", ""],
+      ["ascat_mnt_datasets", "Monthly ASCAT global wind field", "ifremer", "Grid", "https://erddap.incois.gov.in/erddap/griddap/ascat_mnt_datasets", ""]
+    ]
+  }
+}

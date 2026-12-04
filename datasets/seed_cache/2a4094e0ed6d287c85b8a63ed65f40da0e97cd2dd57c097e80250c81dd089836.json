@@ -1,0 +1,1 @@
+{"table": {"columnNames": ["time", "latitude", "longitude", "SST"], "columnTypes": ["String", "double", "double", "float"], "columnUnits": ["UTC", "degrees_north", "degrees_east", "Degree C"], "rows": [["2011-09-14T00:00:00Z", 10, 70, 28.35], ["2011-09-14T00:00:00Z", 10, 74.5, 28.5], ["2011-09-14T00:00:00Z", 13, 70, 28.05], ["2011-09-14T00:00:00Z", 13, 74.5, null]]}}

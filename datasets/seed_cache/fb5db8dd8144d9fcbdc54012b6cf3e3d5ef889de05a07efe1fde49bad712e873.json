@@ -1,0 +1,1 @@
+{"table": {"columnNames": ["PLATFORM_NUMBER", "latitude", "longitude", "time"], "columnTypes": ["String", "double", "double", "String"], "columnUnits": [null, "degrees_north", "degrees_east", "UTC"], "rows": [["1902669", 13.75, 87.3, "2025-01-11T14:09:21Z"], ["1902670", 4.816666666666666, 81.21666666666667, "2025-01-08T14:02:16Z"]]}}

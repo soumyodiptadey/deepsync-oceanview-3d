@@ -5,12 +5,13 @@ current velocity fields, Argo float & autonomous glider observations,
 model-vs-observation comparison analytics, and SPA static serving when built.
 """
 
+import hashlib
+import mimetypes
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import Response
 
 from app.routers import analytics, datasets, model, observations
 
@@ -47,19 +48,54 @@ def health_check():
 
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+INDEX_PATH = FRONTEND_DIST / "index.html"
 
-if FRONTEND_DIST.exists() and (FRONTEND_DIST / "index.html").exists():
-    assets_dir = FRONTEND_DIST / "assets"
-    if assets_dir.exists():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+if FRONTEND_DIST.exists() and INDEX_PATH.exists():
+    _INDEX_BYTES = INDEX_PATH.read_bytes()
+    _INDEX_ETAG = f'"{hashlib.sha256(_INDEX_BYTES).hexdigest()[:20]}"'
+
+    def _index_response() -> Response:
+        return Response(
+            content=_INDEX_BYTES,
+            media_type="text/html; charset=utf-8",
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+                "Expires": "0",
+                "ETag": _INDEX_ETAG,
+            },
+        )
+
+    @app.get("/assets/{asset_path:path}", include_in_schema=False)
+    def serve_asset(asset_path: str):
+        candidate = (FRONTEND_DIST / "assets" / asset_path).resolve()
+        assets_root = (FRONTEND_DIST / "assets").resolve()
+        if not candidate.is_file() or assets_root not in candidate.parents:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        content = candidate.read_bytes()
+        media_type, _ = mimetypes.guess_type(str(candidate))
+        etag = f'"{hashlib.sha256(content).hexdigest()[:20]}"'
+        return Response(
+            content=content,
+            media_type=media_type or "application/octet-stream",
+            headers={
+                "Cache-Control": "public, max-age=31536000, immutable",
+                "ETag": etag,
+            },
+        )
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def serve_spa(full_path: str):
         if full_path.startswith("api/"):
-            from fastapi import HTTPException
-
             raise HTTPException(status_code=404, detail="API route not found")
-        candidate = (FRONTEND_DIST / full_path).resolve()
-        if full_path and candidate.is_file() and FRONTEND_DIST in candidate.parents:
-            return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        if full_path:
+            candidate = (FRONTEND_DIST / full_path).resolve()
+            if candidate.is_file() and FRONTEND_DIST.resolve() in candidate.parents:
+                content = candidate.read_bytes()
+                media_type, _ = mimetypes.guess_type(str(candidate))
+                return Response(
+                    content=content,
+                    media_type=media_type or "application/octet-stream",
+                    headers={"Cache-Control": "no-cache"},
+                )
+        return _index_response()

@@ -9,7 +9,7 @@ import hashlib
 import mimetypes
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
@@ -38,7 +38,7 @@ app.include_router(analytics.router, prefix="/api/v1/analytics", tags=["analytic
 app.include_router(datasets.router, prefix="/api/v1/datasets", tags=["datasets"])
 
 
-@app.get("/api/v1/health")
+@app.api_route("/api/v1/health", methods=["GET", "HEAD"])
 def health_check():
     return {
         "status": "ok",
@@ -54,20 +54,21 @@ if FRONTEND_DIST.exists() and INDEX_PATH.exists():
     _INDEX_BYTES = INDEX_PATH.read_bytes()
     _INDEX_ETAG = f'"{hashlib.sha256(_INDEX_BYTES).hexdigest()[:20]}"'
 
-    def _index_response() -> Response:
+    def _index_response(head_only: bool = False) -> Response:
         return Response(
-            content=_INDEX_BYTES,
+            content=b"" if head_only else _INDEX_BYTES,
             media_type="text/html; charset=utf-8",
             headers={
                 "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
                 "Pragma": "no-cache",
                 "Expires": "0",
                 "ETag": _INDEX_ETAG,
+                "Content-Length": str(len(_INDEX_BYTES)),
             },
         )
 
-    @app.get("/assets/{asset_path:path}", include_in_schema=False)
-    def serve_asset(asset_path: str):
+    @app.api_route("/assets/{asset_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    def serve_asset(asset_path: str, request: Request):
         candidate = (FRONTEND_DIST / "assets" / asset_path).resolve()
         assets_root = (FRONTEND_DIST / "assets").resolve()
         if not candidate.is_file() or assets_root not in candidate.parents:
@@ -76,16 +77,17 @@ if FRONTEND_DIST.exists() and INDEX_PATH.exists():
         media_type, _ = mimetypes.guess_type(str(candidate))
         etag = f'"{hashlib.sha256(content).hexdigest()[:20]}"'
         return Response(
-            content=content,
+            content=b"" if request.method == "HEAD" else content,
             media_type=media_type or "application/octet-stream",
             headers={
                 "Cache-Control": "public, max-age=31536000, immutable",
                 "ETag": etag,
+                "Content-Length": str(len(content)),
             },
         )
 
-    @app.get("/{full_path:path}", include_in_schema=False)
-    def serve_spa(full_path: str):
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    def serve_spa(full_path: str, request: Request):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="API route not found")
         if full_path:
@@ -94,8 +96,11 @@ if FRONTEND_DIST.exists() and INDEX_PATH.exists():
                 content = candidate.read_bytes()
                 media_type, _ = mimetypes.guess_type(str(candidate))
                 return Response(
-                    content=content,
+                    content=b"" if request.method == "HEAD" else content,
                     media_type=media_type or "application/octet-stream",
-                    headers={"Cache-Control": "no-cache"},
+                    headers={
+                        "Cache-Control": "public, max-age=3600",
+                        "Content-Length": str(len(content)),
+                    },
                 )
-        return _index_response()
+        return _index_response(head_only=(request.method == "HEAD"))

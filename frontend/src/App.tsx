@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BookOpen,
@@ -148,6 +148,19 @@ export default function App() {
     depthDeltaM: number;
     pointsCount: number;
   } | null>(null);
+
+  const compassDialRef = useRef<HTMLDivElement>(null);
+  const compassHeadingLabelRef = useRef<HTMLSpanElement>(null);
+
+  const handleCompassHeading = useCallback((northAngleDeg: number) => {
+    if (compassDialRef.current) {
+      compassDialRef.current.style.transform = `rotate(${northAngleDeg.toFixed(1)}deg)`;
+    }
+    if (compassHeadingLabelRef.current) {
+      const bearing = ((Math.round(-northAngleDeg) % 360) + 360) % 360;
+      compassHeadingLabelRef.current.textContent = `${bearing}°`;
+    }
+  }, []);
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [user, setUser] = useState<AuthUser | null>(() => {
@@ -524,6 +537,7 @@ export default function App() {
             percentileClip={percentileClip}
             quality={quality}
             active={activeTab === 'explore'}
+            onCompassHeading={handleCompassHeading}
             measurePoints={measurePoints}
             onAddMeasurePoint={(pt, summary) => {
               setMeasurePoints((prev) => (prev.length >= 2 ? [pt] : [...prev, pt]));
@@ -551,7 +565,14 @@ export default function App() {
               palette={palette}
             />
           ) : null}
-          <CompassBadge />
+          <CompassBadge
+            dialRef={compassDialRef}
+            headingLabelRef={compassHeadingLabelRef}
+            onResetNorth={() => {
+              setCameraPreset('3d');
+              setResetToken((prev) => prev + 1);
+            }}
+          />
           <MapSymbolsLegend layers={layers} />
 
           <ViewerToolbar

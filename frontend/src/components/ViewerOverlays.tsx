@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, Hand, LocateFixed, MousePointer2, Ruler, X } from 'lucide-react';
+import { Hand, LocateFixed, MousePointer2, Ruler, X } from 'lucide-react';
 import { REGION_PRESETS } from '../data/mockData';
 import type {
   CameraPreset,
@@ -66,15 +66,53 @@ export function DepthLegend({
   );
 }
 
-export function CompassBadge() {
+export function CompassBadge({
+  dialRef,
+  headingLabelRef,
+  onResetNorth
+}: {
+  dialRef?: React.RefObject<HTMLDivElement>;
+  headingLabelRef?: React.RefObject<HTMLSpanElement>;
+  onResetNorth?: () => void;
+}) {
   return (
-    <div className="ios-glass pointer-events-none absolute right-0 top-0 grid h-12 w-12 place-items-center rounded-full">
-      <Compass size={18} className="text-ios-cyan" />
-      <span className="absolute top-1 text-[7px] font-bold text-ios-red">N</span>
-      <span className="absolute bottom-1 text-[7px] text-slate-300">S</span>
-      <span className="absolute left-1.5 text-[7px] text-slate-300">W</span>
-      <span className="absolute right-1.5 text-[7px] text-slate-300">E</span>
-    </div>
+    <button
+      type="button"
+      onClick={onResetNorth}
+      aria-label="Compass — tap to face North"
+      title="Tap to reset camera heading to North"
+      className="ios-glass pointer-events-auto absolute right-0 top-0 grid h-12 w-12 place-items-center rounded-full transition-transform hover:scale-105 active:scale-95"
+    >
+      <div
+        ref={dialRef}
+        className="relative grid h-full w-full place-items-center will-change-transform"
+        style={{ transform: 'rotate(0deg)' }}
+      >
+        <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
+          <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="0.8" />
+          {/* Cardinal tick marks */}
+          <line x1="24" y1="3.5" x2="24" y2="6.5" stroke="#FF453A" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="24" y1="41.5" x2="24" y2="44.5" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+          <line x1="3.5" y1="24" x2="6.5" y2="24" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+          <line x1="41.5" y1="24" x2="44.5" y2="24" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+          {/* North red needle */}
+          <polygon points="24,12 27.2,24 20.8,24" fill="#FF453A" />
+          {/* South cool-white needle */}
+          <polygon points="24,36 27.2,24 20.8,24" fill="rgba(226,232,240,0.65)" />
+          <circle cx="24" cy="24" r="2.2" fill="#ffffff" />
+        </svg>
+        <span className="absolute top-[2px] text-[7px] font-bold leading-none text-ios-red">N</span>
+        <span className="absolute bottom-[2px] text-[6px] leading-none text-slate-300">S</span>
+        <span className="absolute left-[3px] text-[6px] leading-none text-slate-300">W</span>
+        <span className="absolute right-[3px] text-[6px] leading-none text-slate-300">E</span>
+      </div>
+      <span
+        ref={headingLabelRef}
+        className="sr-only"
+      >
+        0° N
+      </span>
+    </button>
   );
 }
 

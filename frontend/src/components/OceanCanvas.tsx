@@ -1299,14 +1299,19 @@ const CAMERA_POSITIONS: Record<CameraPreset, [number, number, number]> = {
 function CameraRig({
   resetToken,
   tool,
-  cameraPreset
+  cameraPreset,
+  onCompassHeading
 }: {
   resetToken: number;
   tool: ViewerTool;
   cameraPreset: CameraPreset;
+  onCompassHeading?: (deg: number) => void;
 }) {
   const controlsRef = useRef<any>(null);
   const { camera } = useThree();
+  const invQuatRef = useRef(new THREE.Quaternion());
+  const northVecRef = useRef(new THREE.Vector3());
+  const lastDegRef = useRef(999);
 
   useEffect(() => {
     const pos = CAMERA_POSITIONS[cameraPreset];
@@ -1316,6 +1321,17 @@ function CameraRig({
       controlsRef.current.update();
     }
   }, [cameraPreset, resetToken, camera]);
+
+  useFrame(() => {
+    if (!onCompassHeading) return;
+    invQuatRef.current.copy(camera.quaternion).invert();
+    northVecRef.current.set(0, 0, -1).applyQuaternion(invQuatRef.current);
+    const deg = (Math.atan2(northVecRef.current.x, northVecRef.current.y) * 180) / Math.PI;
+    if (Math.abs(deg - lastDegRef.current) > 0.15) {
+      lastDegRef.current = deg;
+      onCompassHeading(deg);
+    }
+  });
 
   return (
     <OrbitControls
@@ -1357,6 +1373,7 @@ interface OceanCanvasProps {
   percentileClip: boolean;
   quality: GraphicsQuality;
   active: boolean;
+  onCompassHeading?: (deg: number) => void;
   measurePoints: Array<[number, number, number]>;
   onAddMeasurePoint: (
     pt: [number, number, number],
@@ -1451,6 +1468,7 @@ function OceanCanvasInner({
   percentileClip,
   quality,
   active,
+  onCompassHeading,
   measurePoints,
   onAddMeasurePoint,
   onContextLost
@@ -1595,7 +1613,12 @@ function OceanCanvasInner({
         <lineBasicMaterial color="#38bdf8" transparent opacity={0.26} />
       </lineSegments>
 
-      <CameraRig resetToken={resetToken} tool={tool} cameraPreset={cameraPreset} />
+      <CameraRig
+        resetToken={resetToken}
+        tool={tool}
+        cameraPreset={cameraPreset}
+        onCompassHeading={onCompassHeading}
+      />
     </Canvas>
   );
 }

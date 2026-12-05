@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { Html, Line, OrbitControls, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
@@ -1364,7 +1364,72 @@ interface OceanCanvasProps {
   ) => void;
 }
 
-export default function OceanCanvas({
+class CanvasErrorBoundary extends Component<
+  { children: React.ReactNode; onReset: () => void },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="grid h-full w-full place-items-center bg-[#020810] p-6 text-center">
+          <div className="ios-popover-solid max-w-xs rounded-[24px] p-5">
+            <p className="text-[14px] font-semibold text-white">3D Renderer Paused</p>
+            <p className="mt-1 text-[11px] text-slate-400">
+              WebGL context was interrupted. Reload the 3D scene or switch to Eco mode in Settings.
+            </p>
+            <button
+              onClick={() => {
+                this.setState({ hasError: false });
+                this.props.onReset();
+              }}
+              className="mt-3 rounded-full bg-ios-blue px-4 py-1.5 text-[11px] font-semibold text-white"
+            >
+              Reload 3D Engine
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function OceanCanvas(props: OceanCanvasProps) {
+  const [mountKey, setMountKey] = useState(0);
+  const [contextLost, setContextLost] = useState(false);
+
+  return (
+    <CanvasErrorBoundary onReset={() => setMountKey((k) => k + 1)}>
+      {contextLost ? (
+        <div className="grid h-full w-full place-items-center bg-[#020810] p-6 text-center">
+          <div className="ios-popover-solid max-w-xs rounded-[24px] p-5">
+            <p className="text-[14px] font-semibold text-white">WebGL Context Lost</p>
+            <p className="mt-1 text-[11px] text-slate-400">
+              Your GPU driver suspended the 3D canvas. Tap below to restore cleanly.
+            </p>
+            <button
+              onClick={() => {
+                setContextLost(false);
+                setMountKey((k) => k + 1);
+              }}
+              className="mt-3 rounded-full bg-ios-blue px-4 py-1.5 text-[11px] font-semibold text-white"
+            >
+              Restore 3D Ocean
+            </button>
+          </div>
+        </div>
+      ) : (
+        <OceanCanvasInner key={mountKey} {...props} onContextLost={() => setContextLost(true)} />
+      )}
+    </CanvasErrorBoundary>
+  );
+}
+
+function OceanCanvasInner({
   regionId,
   bbox,
   floats,
@@ -1387,8 +1452,9 @@ export default function OceanCanvas({
   quality,
   active,
   measurePoints,
-  onAddMeasurePoint
-}: OceanCanvasProps) {
+  onAddMeasurePoint,
+  onContextLost
+}: OceanCanvasProps & { onContextLost: () => void }) {
   const q = QUALITY_PROFILES[quality];
   const sampler = useMemo(() => createRegionSampler(bbox, regionId), [bbox, regionId]);
 
@@ -1428,6 +1494,16 @@ export default function OceanCanvas({
       camera={{ position: CAMERA_POSITIONS['3d'], fov: 42 }}
       gl={{ antialias: q.antialias, powerPreference: 'high-performance' }}
       dpr={q.dpr}
+      onCreated={({ gl }) => {
+        gl.domElement.addEventListener(
+          'webglcontextlost',
+          (event) => {
+            event.preventDefault();
+            onContextLost();
+          },
+          false
+        );
+      }}
     >
       <fog attach="fog" args={['#06182c', 18, 44]} />
       <OceanSkyDome />

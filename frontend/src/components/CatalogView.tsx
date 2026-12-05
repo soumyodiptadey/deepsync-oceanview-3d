@@ -157,7 +157,7 @@ export default function CatalogView({ datasets, activeDatasetId, onLoadDataset }
                     <div className="flex shrink-0 items-center gap-1.5">
                       {ds.access_url.startsWith('http') && (
                         <a
-                          href={`${ds.access_url}.html`}
+                          href={ds.access_url.endsWith('.html') ? ds.access_url : `${ds.access_url}.html`}
                           target="_blank"
                           rel="noreferrer"
                           title="Open upstream INCOIS ERDDAP form"

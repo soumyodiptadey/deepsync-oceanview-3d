@@ -32,6 +32,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
+
 app.include_router(model.router, prefix="/api/v1/model", tags=["model"])
 app.include_router(observations.router, prefix="/api/v1/observations", tags=["observations"])
 app.include_router(analytics.router, prefix="/api/v1/analytics", tags=["analytics"])

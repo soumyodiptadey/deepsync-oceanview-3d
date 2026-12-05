@@ -114,9 +114,14 @@ export default function CompareView({
             <GitCompareArrows size={18} />
           </span>
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ios-cyan">
-              Multi-Float Validation
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ios-cyan">
+                Multi-Float Validation
+              </p>
+              <span className="rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-[9px] text-slate-300">
+                {bbox.south}°–{bbox.north}°N · {bbox.west}°–{bbox.east}°E
+              </span>
+            </div>
             <h2 className="text-[14px] font-semibold text-white">
               Model Field vs. In-Situ Argo Residuals
             </h2>

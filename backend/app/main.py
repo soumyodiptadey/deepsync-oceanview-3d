@@ -99,7 +99,7 @@ if FRONTEND_DIST.exists() and INDEX_PATH.exists():
     def serve_spa(full_path: str, request: Request):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="API route not found")
-        if full_path:
+        if full_path and full_path != "index.html":
             candidate = (FRONTEND_DIST / full_path).resolve()
             if candidate.is_file() and FRONTEND_DIST.resolve() in candidate.parents:
                 content = candidate.read_bytes()

@@ -346,7 +346,7 @@ function AnimatedOceanSurface({
 
   useEffect(() => () => envTex.dispose(), [envTex]);
 
-  const uniforms = useMemo(
+  const regionUniforms = useMemo(
     () => ({
       uTime: { value: 0 },
       uEnvTex: { value: envTex },
@@ -357,8 +357,22 @@ function AnimatedOceanSurface({
       uShallowColor: { value: new THREE.Vector3(...optics.shallowWater) },
       uSssColor: { value: new THREE.Vector3(...optics.sssColor) }
     }),
-    [envTex, optics, quality.highDetail]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
+
+  useEffect(() => {
+    if (!matRef.current) return;
+    const u = matRef.current.uniforms;
+    u.uEnvTex.value = envTex;
+    u.uWaveAmp.value = optics.waveAmplitude;
+    u.uHighDetail.value = quality.highDetail;
+    u.uDeepColor.value.set(...optics.deepWater);
+    u.uMidColor.value.set(...optics.midWater);
+    u.uShallowColor.value.set(...optics.shallowWater);
+    u.uSssColor.value.set(...optics.sssColor);
+    matRef.current.uniformsNeedUpdate = true;
+  }, [envTex, optics, quality.highDetail]);
 
   useFrame(({ clock }) => {
     if (matRef.current) {
@@ -373,7 +387,7 @@ function AnimatedOceanSurface({
         ref={matRef}
         vertexShader={oceanSurfaceVertexShader}
         fragmentShader={oceanSurfaceFragmentShader}
-        uniforms={uniforms}
+        uniforms={regionUniforms}
         transparent
         depthWrite={false}
         side={THREE.DoubleSide}
@@ -904,50 +918,8 @@ function ContinuousHeatmapSlice({
 }
 
 // ---------------------------------------------------------------------------
-// 6. Coastline Rim + 3D Geographical Landmarks + Depth Axis
+// 6. Simple Subtle 3D Geographical Labels + Depth Axis
 // ---------------------------------------------------------------------------
-function CoastlineFoamRim({ bbox, sampler }: { bbox: BoundingBox; sampler: RegionSampler }) {
-  const coastLines = useMemo(() => {
-    const surfaceY = BOX_HEIGHT / 2 + 0.02;
-    return sampler.activePolygons
-      .map((poly) => {
-        const pts: Array<[number, number, number]> = poly.coords
-          .filter(
-            ([lat, lon]) =>
-              lat >= bbox.south - 1.2 &&
-              lat <= bbox.north + 1.2 &&
-              lon >= bbox.west - 1.2 &&
-              lon <= bbox.east + 1.2
-          )
-          .map(([lat, lon]) => {
-            const [x, z] = latLonToXZ(
-              Math.min(bbox.north, Math.max(bbox.south, lat)),
-              Math.min(bbox.east, Math.max(bbox.west, lon)),
-              bbox
-            );
-            return [x, surfaceY, z];
-          });
-        return { name: poly.name, biome: poly.biome, pts };
-      })
-      .filter((item) => item.pts.length >= 2);
-  }, [bbox, sampler]);
-
-  return (
-    <group>
-      {coastLines.map((line) => (
-        <Line
-          key={line.name}
-          points={line.pts}
-          color={line.biome === 'coral' ? '#5eead4' : '#bceeff'}
-          lineWidth={line.biome === 'coral' ? 1.5 : 1.2}
-          transparent
-          opacity={line.biome === 'coral' ? 0.72 : 0.5}
-        />
-      ))}
-    </group>
-  );
-}
-
 function GeoLandmarksLayer({
   bbox,
   sampler,
@@ -968,40 +940,24 @@ function GeoLandmarksLayer({
         const [x, z] = latLonToXZ(lm.lat, lm.lon, bbox);
         const geo = sampler.sample(lm.lat, lm.lon);
         const anchorY = geo.isLand ? BOX_HEIGHT / 2 + geo.landElev : depthToY(geo.depthM);
-        const labelY = Math.max(BOX_HEIGHT / 2 + 0.34, anchorY + 0.38);
-        const badgeCol =
-          lm.kind === 'trench' || lm.kind === 'canyon'
-            ? '#5AC8FA'
-            : lm.kind === 'atoll'
-              ? '#30D158'
-              : lm.kind === 'upwelling' || lm.kind === 'delta'
-                ? '#64D2FF'
-                : '#FFD60A';
+        const labelY = Math.max(BOX_HEIGHT / 2 + 0.16, anchorY + 0.2);
 
         return (
-          <group key={lm.name} position={[x, 0, z]}>
+          <group key={`${sampler.regionId}-${lm.name}`} position={[x, 0, z]}>
             <Line
               points={[
                 [0, anchorY, 0],
-                [0, labelY - 0.06, 0]
+                [0, labelY - 0.04, 0]
               ]}
-              color={badgeCol}
-              lineWidth={1}
+              color="#94d2f5"
+              lineWidth={0.75}
               transparent
-              opacity={0.55}
-              dashed
-              dashSize={0.1}
-              gapSize={0.07}
+              opacity={0.28}
             />
-            <mesh position={[0, anchorY + 0.02, 0]}>
-              <sphereGeometry args={[0.045, 8, 8]} />
-              <meshBasicMaterial color={badgeCol} />
-            </mesh>
-            <Html distanceFactor={13} zIndexRange={[1, 6]} position={[0, labelY, 0]} style={{ pointerEvents: 'none' }}>
-              <div className="flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-[#071525]/85 px-2 py-0.5 text-[9px] font-medium text-white shadow-md">
-                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: badgeCol }} />
-                <span>{lm.name}</span>
-              </div>
+            <Html zIndexRange={[1, 6]} position={[0, labelY, 0]} style={{ pointerEvents: 'none' }}>
+              <span className="-translate-x-1/2 block whitespace-nowrap text-[9px] font-medium tracking-[0.04em] text-white/75 [text-shadow:0_1px_3px_rgba(0,0,0,0.95)]">
+                {lm.name}
+              </span>
             </Html>
           </group>
         );
@@ -1488,13 +1444,13 @@ export default function OceanCanvas({
         color="#bae6fd"
       />
 
-      {/* Region-specific geological terrain, shoreline rim, cutaway skirt & sunlit waves */}
-      <EarthBathymetryTerrain bbox={bbox} sampler={sampler} quality={q} />
-      <CoastlineFoamRim bbox={bbox} sampler={sampler} />
-      <EarthCutawaySkirt bbox={bbox} sampler={sampler} wallSegs={q.wallSegs} />
-      <AnimatedOceanSurface bbox={bbox} sampler={sampler} quality={q} />
-
-      <GeoLandmarksLayer bbox={bbox} sampler={sampler} visible={layers.showLandmarks} />
+      {/* Region-specific geological terrain, cutaway skirt, sunlit ocean & subtle labels */}
+      <group key={`${regionId}-${bbox.south}-${bbox.north}-${bbox.west}-${bbox.east}`}>
+        <EarthBathymetryTerrain bbox={bbox} sampler={sampler} quality={q} />
+        <EarthCutawaySkirt bbox={bbox} sampler={sampler} wallSegs={q.wallSegs} />
+        <AnimatedOceanSurface bbox={bbox} sampler={sampler} quality={q} />
+        <GeoLandmarksLayer bbox={bbox} sampler={sampler} visible={layers.showLandmarks} />
+      </group>
 
       {layers.showModelField && gridData?.points.length ? (
         <ContinuousHeatmapSlice

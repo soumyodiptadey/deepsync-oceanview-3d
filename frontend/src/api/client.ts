@@ -282,6 +282,7 @@ export async function signInSession(params: {
   provider: 'google' | 'email';
   email: string;
   name?: string;
+  organization?: string;
 }): Promise<AuthUser> {
   const res = await fetch(`${API_BASE_URL}/auth/session`, {
     method: 'POST',
@@ -289,16 +290,46 @@ export async function signInSession(params: {
     body: JSON.stringify({
       provider: params.provider,
       email: params.email,
-      name: params.name
+      name: params.name,
+      organization: params.organization
     })
   });
   if (!res.ok) throw new Error(`auth/session failed: ${await errorDetail(res)}`);
-  const item = await res.json();
+  return mapAuthUser(await res.json());
+}
+
+export async function registerAccount(params: {
+  name: string;
+  email: string;
+  password: string;
+  organization?: string;
+}): Promise<AuthUser> {
+  const res = await fetch(`${API_BASE_URL}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params)
+  });
+  if (!res.ok) throw new Error(await errorDetail(res));
+  return mapAuthUser(await res.json());
+}
+
+export async function loginAccount(params: { email: string; password: string }): Promise<AuthUser> {
+  const res = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params)
+  });
+  if (!res.ok) throw new Error(await errorDetail(res));
+  return mapAuthUser(await res.json());
+}
+
+function mapAuthUser(item: any): AuthUser {
   return {
     id: item.id,
     name: item.name,
     email: item.email,
     initials: item.initials,
+    organization: item.organization ?? null,
     provider: item.provider,
     token: item.token,
     signedInAt: item.signed_in_at

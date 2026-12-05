@@ -137,6 +137,43 @@ class DatasetCatalogTests(unittest.TestCase):
         )
         self.assertEqual(bad.status_code, 422)
 
+    def test_auth_register_and_login_flow(self):
+        reg = self.client.post(
+            "/api/v1/auth/register",
+            json={
+                "name": "Ravi Menon",
+                "email": "ravi.menon@incois.gov.in",
+                "password": "ocean-password-1",
+                "organization": "INCOIS",
+            },
+        )
+        self.assertEqual(reg.status_code, 200)
+        self.assertEqual(reg.json()["initials"], "RM")
+        self.assertEqual(reg.json()["organization"], "INCOIS")
+
+        dup = self.client.post(
+            "/api/v1/auth/register",
+            json={
+                "name": "Ravi Menon",
+                "email": "ravi.menon@incois.gov.in",
+                "password": "ocean-password-1",
+            },
+        )
+        self.assertEqual(dup.status_code, 409)
+
+        wrong = self.client.post(
+            "/api/v1/auth/login",
+            json={"email": "ravi.menon@incois.gov.in", "password": "wrong"},
+        )
+        self.assertEqual(wrong.status_code, 401)
+
+        ok = self.client.post(
+            "/api/v1/auth/login",
+            json={"email": "ravi.menon@incois.gov.in", "password": "ocean-password-1"},
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()["name"], "Ravi Menon")
+
 
 if __name__ == "__main__":
     unittest.main()

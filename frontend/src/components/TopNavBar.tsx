@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Bell,
   BookOpen,
+  Building2,
   CheckCircle2,
   Database,
   GitCompareArrows,
@@ -13,10 +14,12 @@ import {
   Mail,
   Palette,
   SlidersHorizontal,
+  User,
+  UserPlus,
   Waves,
   X
 } from 'lucide-react';
-import { signInSession } from '../api/client';
+import { loginAccount, registerAccount, signInSession } from '../api/client';
 import type { AppTab, AuthUser, ColorPaletteId, NotificationItem } from '../types';
 
 interface TopNavBarProps {
@@ -76,11 +79,17 @@ export default function TopNavBar({
   onSignOut
 }: TopNavBarProps) {
   const [openMenu, setOpenMenu] = useState<'notifications' | 'settings' | 'auth' | null>(null);
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [googleStep, setGoogleStep] = useState(false);
+
   const [googleEmail, setGoogleEmail] = useState('');
   const [googleName, setGoogleName] = useState('');
+
+  const [fullNameInput, setFullNameInput] = useState('');
+  const [orgInput, setOrgInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -104,6 +113,17 @@ export default function TopNavBar({
     window.addEventListener('pointerdown', onPointerDown);
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [openMenu]);
+
+  const openAuthModal = (mode: 'login' | 'signup') => {
+    if (openMenu === 'auth' && authMode === mode) {
+      setOpenMenu(null);
+      return;
+    }
+    setAuthMode(mode);
+    setGoogleStep(false);
+    setAuthError(null);
+    setOpenMenu('auth');
+  };
 
   const handleGoogleContinue = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,24 +150,42 @@ export default function TopNavBar({
     }
   };
 
-  const handleEmailLogin = async (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!emailInput.trim() || !passwordInput.trim()) {
       setAuthError('Enter both email and password');
       return;
     }
+    if (authMode === 'signup') {
+      if (fullNameInput.trim().length < 2) {
+        setAuthError('Enter your full name');
+        return;
+      }
+      if (passwordInput.length < 6) {
+        setAuthError('Password must be at least 6 characters');
+        return;
+      }
+    }
     setAuthLoading(true);
     setAuthError(null);
     try {
-      const signed = await signInSession({
-        provider: 'email',
-        email: emailInput.trim()
-      });
+      const signed =
+        authMode === 'signup'
+          ? await registerAccount({
+              name: fullNameInput.trim(),
+              email: emailInput.trim(),
+              password: passwordInput,
+              organization: orgInput.trim() || undefined
+            })
+          : await loginAccount({
+              email: emailInput.trim(),
+              password: passwordInput
+            });
       onSignedIn(signed);
       setPasswordInput('');
       setOpenMenu(null);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Login failed');
+      setAuthError(err instanceof Error ? err.message : 'Authentication failed');
     } finally {
       setAuthLoading(false);
     }
@@ -210,9 +248,9 @@ export default function TopNavBar({
         </nav>
       </div>
 
-      {/* Right: Dynamic Island Pill, Notifications, Settings & Login/Account */}
-      <div className="flex items-center gap-2 md:gap-2.5">
-        <div className="hidden items-center gap-2 rounded-full border border-white/12 bg-black/45 px-3 py-1.5 backdrop-blur-xl lg:flex">
+      {/* Right: Dynamic Island Pill, Notifications, Settings, Sign Up & Log In */}
+      <div className="flex items-center gap-1.5 md:gap-2.5">
+        <div className="hidden items-center gap-2 rounded-full border border-white/12 bg-black/45 px-3 py-1.5 backdrop-blur-xl xl:flex">
           <span className="relative flex h-2 w-2">
             <span
               className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${
@@ -263,15 +301,26 @@ export default function TopNavBar({
         </button>
 
         {!user ? (
-          <button
-            aria-label="Login"
-            aria-expanded={openMenu === 'auth'}
-            onClick={() => setOpenMenu((m) => (m === 'auth' ? null : 'auth'))}
-            className="flex h-9 items-center gap-1.5 rounded-full bg-ios-blue px-3.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.4)] hover:bg-[#1a8cff]"
-          >
-            <LogIn size={13} />
-            <span>Login</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              aria-label="Sign Up"
+              aria-expanded={openMenu === 'auth' && authMode === 'signup'}
+              onClick={() => openAuthModal('signup')}
+              className="hidden h-9 items-center gap-1.5 rounded-full border border-white/14 bg-white/[0.08] px-3 text-[11px] font-semibold text-white hover:bg-white/15 sm:flex"
+            >
+              <UserPlus size={13} className="text-ios-cyan" />
+              <span>Sign Up</span>
+            </button>
+            <button
+              aria-label="Log In"
+              aria-expanded={openMenu === 'auth' && authMode === 'login'}
+              onClick={() => openAuthModal('login')}
+              className="flex h-9 items-center gap-1.5 rounded-full bg-ios-blue px-3.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.4)] hover:bg-[#1a8cff]"
+            >
+              <LogIn size={13} />
+              <span>Log In</span>
+            </button>
+          </div>
         ) : (
           <button
             aria-label="Account menu"
@@ -287,7 +336,7 @@ export default function TopNavBar({
                 {user.name}
               </span>
               <span className="block text-[9px] text-ios-cyan">
-                {user.provider === 'google' ? 'Google' : 'Signed In'}
+                {user.provider === 'google' ? 'Google' : user.organization || 'Signed In'}
               </span>
             </span>
           </button>
@@ -391,13 +440,13 @@ export default function TopNavBar({
         </div>
       )}
 
-      {/* Login / Signed-In Account Popover */}
+      {/* Auth Popover: Sign Up / Log In / Google / Profile */}
       {openMenu === 'auth' && (
-        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(336px,calc(100vw-28px))] rounded-[22px] p-4">
+        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(346px,calc(100vw-28px))] rounded-[22px] p-4">
           {user ? (
             <>
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-ios-blue to-ios-indigo text-[13px] font-bold text-white">
                     {user.initials}
                   </span>
@@ -420,9 +469,15 @@ export default function TopNavBar({
                   <span className="text-slate-400">Provider</span>
                   <span className="flex items-center gap-1.5 font-medium text-white">
                     {user.provider === 'google' && <GoogleLogo size={13} />}
-                    {user.provider === 'google' ? 'Google Account' : 'Email Session'}
+                    {user.provider === 'google' ? 'Google Account' : 'OceanView Account'}
                   </span>
                 </div>
+                {user.organization && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Organization</span>
+                    <span className="font-medium text-white">{user.organization}</span>
+                  </div>
+                )}
                 <p className="flex items-center gap-1.5 text-ios-green">
                   <CheckCircle2 size={13} /> INCOIS Catalog & Workspace Active
                 </p>
@@ -505,15 +560,49 @@ export default function TopNavBar({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-[13px] font-semibold text-white">Sign in to OceanView 3D</p>
-                  <p className="text-[10px] text-slate-400">Save regions & comparison sessions</p>
+                  <p className="text-[13px] font-semibold text-white">
+                    {authMode === 'signup' ? 'Create Account' : 'Welcome Back'}
+                  </p>
+                  <p className="text-[10px] text-slate-400">
+                    {authMode === 'signup'
+                      ? 'Sign up for OceanView 3D'
+                      : 'Log in to OceanView 3D'}
+                  </p>
                 </div>
                 <button
-                  aria-label="Close login"
+                  aria-label="Close auth menu"
                   onClick={() => setOpenMenu(null)}
                   className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-slate-300 hover:text-white"
                 >
                   <X size={12} />
+                </button>
+              </div>
+
+              {/* iOS Segmented Mode Switch: Log In | Sign Up */}
+              <div className="grid grid-cols-2 gap-1 rounded-full bg-[#091321] p-1 ring-1 ring-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthError(null);
+                  }}
+                  className={`rounded-full py-1.5 text-[11px] font-semibold transition-all ${
+                    authMode === 'login' ? 'bg-ios-blue text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Log In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signup');
+                    setAuthError(null);
+                  }}
+                  className={`rounded-full py-1.5 text-[11px] font-semibold transition-all ${
+                    authMode === 'signup' ? 'bg-ios-blue text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Sign Up
                 </button>
               </div>
 
@@ -531,11 +620,36 @@ export default function TopNavBar({
 
               <div className="flex items-center gap-2 text-[10px] text-slate-500">
                 <span className="h-px flex-1 bg-white/10" />
-                <span>or</span>
+                <span>or with email</span>
                 <span className="h-px flex-1 bg-white/10" />
               </div>
 
-              <form onSubmit={handleEmailLogin} className="ios-popover-card space-y-2 rounded-[16px] p-3">
+              <form onSubmit={handleAuthSubmit} className="ios-popover-card space-y-2 rounded-[16px] p-3">
+                {authMode === 'signup' && (
+                  <>
+                    <div className="flex items-center gap-2 rounded-[10px] border border-white/12 bg-[#091321] px-2.5 py-1.5">
+                      <User size={13} className="shrink-0 text-slate-400" />
+                      <input
+                        type="text"
+                        placeholder="Full name"
+                        value={fullNameInput}
+                        onChange={(e) => setFullNameInput(e.target.value)}
+                        className="w-full bg-transparent text-[11px] text-white outline-none placeholder:text-slate-500"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 rounded-[10px] border border-white/12 bg-[#091321] px-2.5 py-1.5">
+                      <Building2 size={13} className="shrink-0 text-slate-400" />
+                      <input
+                        type="text"
+                        placeholder="Organization / Institute (optional)"
+                        value={orgInput}
+                        onChange={(e) => setOrgInput(e.target.value)}
+                        className="w-full bg-transparent text-[11px] text-white outline-none placeholder:text-slate-500"
+                      />
+                    </div>
+                  </>
+                )}
+
                 <div className="flex items-center gap-2 rounded-[10px] border border-white/12 bg-[#091321] px-2.5 py-1.5">
                   <Mail size={13} className="shrink-0 text-slate-400" />
                   <input
@@ -550,7 +664,7 @@ export default function TopNavBar({
                   <Lock size={13} className="shrink-0 text-slate-400" />
                   <input
                     type="password"
-                    placeholder="Password"
+                    placeholder={authMode === 'signup' ? 'Create password (6+ chars)' : 'Password'}
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
                     className="w-full bg-transparent text-[11px] text-white outline-none placeholder:text-slate-500"
@@ -564,7 +678,13 @@ export default function TopNavBar({
                   disabled={authLoading}
                   className="w-full rounded-[12px] bg-ios-blue py-2 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.4)] hover:bg-[#1a8cff] disabled:opacity-50"
                 >
-                  {authLoading ? 'Signing in…' : 'Log In'}
+                  {authLoading
+                    ? authMode === 'signup'
+                      ? 'Creating Account…'
+                      : 'Logging In…'
+                    : authMode === 'signup'
+                      ? 'Create Account'
+                      : 'Log In'}
                 </button>
               </form>
             </div>

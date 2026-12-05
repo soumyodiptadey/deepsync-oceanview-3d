@@ -198,6 +198,7 @@ export interface AuthUser {
   name: string;
   email: string;
   initials: string;
+  organization?: string | null;
   provider: 'google' | 'email';
   token: string;
   signedInAt: string;

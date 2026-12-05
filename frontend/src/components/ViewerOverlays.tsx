@@ -76,43 +76,50 @@ export function CompassBadge({
   onResetNorth?: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onResetNorth}
-      aria-label="Compass — tap to face North"
-      title="Tap to reset camera heading to North"
-      className="ios-glass pointer-events-auto absolute right-0 top-0 grid h-12 w-12 place-items-center rounded-full transition-transform hover:scale-105 active:scale-95"
-    >
-      <div
-        ref={dialRef}
-        className="relative grid h-full w-full place-items-center will-change-transform"
-        style={{ transform: 'rotate(0deg)' }}
+    <div className="pointer-events-none absolute right-0 top-0 flex flex-col items-center gap-1">
+      <button
+        type="button"
+        onClick={onResetNorth}
+        aria-label="Compass — tap to face North"
+        title="Tap to reset camera heading to North (0° N)"
+        className="ios-glass pointer-events-auto relative grid h-12 w-12 place-items-center rounded-full transition-transform hover:scale-105 active:scale-95"
       >
+        {/* Fixed stationary bezel & cardinal directions (N top, E right, S bottom, W left) */}
         <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
-          <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="0.8" />
+          <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="0.9" />
+          <circle cx="24" cy="24" r="14.5" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="0.6" strokeDasharray="1.5 2.5" />
           {/* Cardinal tick marks */}
-          <line x1="24" y1="3.5" x2="24" y2="6.5" stroke="#FF453A" strokeWidth="1.5" strokeLinecap="round" />
-          <line x1="24" y1="41.5" x2="24" y2="44.5" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-          <line x1="3.5" y1="24" x2="6.5" y2="24" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-          <line x1="41.5" y1="24" x2="44.5" y2="24" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-          {/* North red needle */}
-          <polygon points="24,12 27.2,24 20.8,24" fill="#FF453A" />
-          {/* South cool-white needle */}
-          <polygon points="24,36 27.2,24 20.8,24" fill="rgba(226,232,240,0.65)" />
-          <circle cx="24" cy="24" r="2.2" fill="#ffffff" />
+          <line x1="24" y1="3.5" x2="24" y2="6.5" stroke="#FF453A" strokeWidth="1.6" strokeLinecap="round" />
+          <line x1="24" y1="41.5" x2="24" y2="44.5" stroke="rgba(255,255,255,0.4)" strokeWidth="1.1" />
+          <line x1="3.5" y1="24" x2="6.5" y2="24" stroke="rgba(255,255,255,0.4)" strokeWidth="1.1" />
+          <line x1="41.5" y1="24" x2="44.5" y2="24" stroke="rgba(255,255,255,0.4)" strokeWidth="1.1" />
         </svg>
-        <span className="absolute top-[2px] text-[7px] font-bold leading-none text-ios-red">N</span>
-        <span className="absolute bottom-[2px] text-[6px] leading-none text-slate-300">S</span>
-        <span className="absolute left-[3px] text-[6px] leading-none text-slate-300">W</span>
-        <span className="absolute right-[3px] text-[6px] leading-none text-slate-300">E</span>
-      </div>
+        <span className="pointer-events-none absolute top-[2px] text-[7px] font-bold leading-none text-ios-red">N</span>
+        <span className="pointer-events-none absolute bottom-[2px] text-[6px] font-semibold leading-none text-slate-300">S</span>
+        <span className="pointer-events-none absolute left-[3px] text-[6px] font-semibold leading-none text-slate-300">W</span>
+        <span className="pointer-events-none absolute right-[3px] text-[6px] font-semibold leading-none text-slate-300">E</span>
+
+        {/* ONLY the inner needle rotates to indicate exact bearing */}
+        <div
+          ref={dialRef}
+          className="pointer-events-none absolute inset-0 grid place-items-center will-change-transform"
+          style={{ transform: 'rotate(0deg)' }}
+        >
+          <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
+            <polygon points="24,10.5 27,24 21,24" fill="#FF453A" />
+            <polygon points="24,37.5 27,24 21,24" fill="rgba(226,232,240,0.72)" />
+            <circle cx="24" cy="24" r="2.2" fill="#ffffff" />
+          </svg>
+        </div>
+      </button>
+
       <span
         ref={headingLabelRef}
-        className="sr-only"
+        className="ios-pill rounded-full px-1.5 py-0.5 font-mono text-[8px] font-semibold tabular-nums text-white"
       >
         0° N
       </span>
-    </button>
+    </div>
   );
 }
 
@@ -162,7 +169,7 @@ export function MapSymbolsLegend({ layers }: { layers: LayerToggles }) {
   return (
     <section
       aria-label="Map symbol legend"
-      className="ios-glass pointer-events-none absolute right-0 top-[56px] hidden w-[166px] rounded-[22px] p-3 md:block"
+      className="ios-glass pointer-events-none absolute right-0 top-[74px] hidden w-[166px] rounded-[22px] p-3 md:block"
     >
       <div className="mb-2 flex items-center justify-between">
         <p className="text-[10px] font-semibold tracking-tight text-slate-300/80">Symbols</p>

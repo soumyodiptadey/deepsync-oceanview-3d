@@ -1291,7 +1291,7 @@ function CurrentParticles({
 }
 
 const CAMERA_POSITIONS: Record<CameraPreset, [number, number, number]> = {
-  '3d': [1.0, 7.2, 11.4],
+  '3d': [0, 7.2, 11.4],
   top: [0, 12.8, 0.01],
   side: [0, 0.4, 12.2]
 };
@@ -1309,8 +1309,8 @@ function CameraRig({
 }) {
   const controlsRef = useRef<any>(null);
   const { camera } = useThree();
-  const invQuatRef = useRef(new THREE.Quaternion());
-  const northVecRef = useRef(new THREE.Vector3());
+  const lookDirRef = useRef(new THREE.Vector3());
+  const upDirRef = useRef(new THREE.Vector3());
   const lastDegRef = useRef(999);
 
   useEffect(() => {
@@ -1324,12 +1324,17 @@ function CameraRig({
 
   useFrame(() => {
     if (!onCompassHeading) return;
-    invQuatRef.current.copy(camera.quaternion).invert();
-    northVecRef.current.set(0, 0, -1).applyQuaternion(invQuatRef.current);
-    const deg = (Math.atan2(northVecRef.current.x, northVecRef.current.y) * 180) / Math.PI;
-    if (Math.abs(deg - lastDegRef.current) > 0.15) {
-      lastDegRef.current = deg;
-      onCompassHeading(deg);
+    camera.getWorldDirection(lookDirRef.current);
+    upDirRef.current.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    const lookHoriz = Math.hypot(lookDirRef.current.x, lookDirRef.current.z);
+    const upHoriz = Math.hypot(upDirRef.current.x, upDirRef.current.z);
+    const hx = lookHoriz >= upHoriz ? lookDirRef.current.x : upDirRef.current.x;
+    const hz = lookHoriz >= upHoriz ? lookDirRef.current.z : upDirRef.current.z;
+    // Horizontal compass bearing: 0° = North (-Z), +90° = East (+X), 180° = South (+Z), -90°/270° = West (-X)
+    const bearingDeg = (Math.atan2(hx, -hz) * 180) / Math.PI;
+    if (Math.abs(bearingDeg - lastDegRef.current) > 0.15) {
+      lastDegRef.current = bearingDeg;
+      onCompassHeading(bearingDeg);
     }
   });
 

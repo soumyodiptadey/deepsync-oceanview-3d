@@ -152,13 +152,15 @@ export default function App() {
   const compassDialRef = useRef<HTMLDivElement>(null);
   const compassHeadingLabelRef = useRef<HTMLSpanElement>(null);
 
-  const handleCompassHeading = useCallback((northAngleDeg: number) => {
+  const handleCompassHeading = useCallback((bearingDeg: number) => {
+    const normalized = ((Math.round(bearingDeg) % 360) + 360) % 360;
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const cardinal = dirs[Math.round(normalized / 45) % 8];
     if (compassDialRef.current) {
-      compassDialRef.current.style.transform = `rotate(${northAngleDeg.toFixed(1)}deg)`;
+      compassDialRef.current.style.transform = `rotate(${bearingDeg.toFixed(1)}deg)`;
     }
     if (compassHeadingLabelRef.current) {
-      const bearing = ((Math.round(-northAngleDeg) % 360) + 360) % 360;
-      compassHeadingLabelRef.current.textContent = `${bearing}°`;
+      compassHeadingLabelRef.current.textContent = `${normalized}° ${cardinal}`;
     }
   }, []);
 

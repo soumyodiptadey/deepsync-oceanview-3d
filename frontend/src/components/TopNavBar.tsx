@@ -1,17 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Bell,
   BookOpen,
   CheckCircle2,
   Database,
   GitCompareArrows,
   LayoutDashboard,
+  Lock,
+  LogIn,
+  LogOut,
+  Mail,
   Palette,
   SlidersHorizontal,
   Waves,
   X
 } from 'lucide-react';
-import type { AppTab, ColorPaletteId, NotificationItem } from '../types';
+import { signInSession } from '../api/client';
+import type { AppTab, AuthUser, ColorPaletteId, NotificationItem } from '../types';
 
 interface TopNavBarProps {
   activeTab: AppTab;
@@ -25,6 +31,32 @@ interface TopNavBarProps {
   onPaletteChange: (p: ColorPaletteId) => void;
   percentileClip: boolean;
   onTogglePercentileClip: () => void;
+  user: AuthUser | null;
+  onSignedIn: (user: AuthUser) => void;
+  onSignOut: () => void;
+}
+
+function GoogleLogo({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
 }
 
 export default function TopNavBar({
@@ -38,18 +70,32 @@ export default function TopNavBar({
   palette,
   onPaletteChange,
   percentileClip,
-  onTogglePercentileClip
+  onTogglePercentileClip,
+  user,
+  onSignedIn,
+  onSignOut
 }: TopNavBarProps) {
-  const [openMenu, setOpenMenu] = useState<'notifications' | 'settings' | 'profile' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'notifications' | 'settings' | 'auth' | null>(null);
+  const [googleStep, setGoogleStep] = useState(false);
+  const [googleEmail, setGoogleEmail] = useState('');
+  const [googleName, setGoogleName] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
   const headerRef = useRef<HTMLElement>(null);
 
-  // Close popovers automatically when switching tabs or clicking outside
   useEffect(() => {
     setOpenMenu(null);
   }, [activeTab]);
 
   useEffect(() => {
-    if (!openMenu) return;
+    if (!openMenu) {
+      setGoogleStep(false);
+      setAuthError(null);
+      return;
+    }
     const onPointerDown = (e: PointerEvent) => {
       if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
         setOpenMenu(null);
@@ -58,6 +104,54 @@ export default function TopNavBar({
     window.addEventListener('pointerdown', onPointerDown);
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [openMenu]);
+
+  const handleGoogleContinue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedEmail = googleEmail.trim();
+    if (!trimmedEmail) {
+      setAuthError('Enter your Google email address');
+      return;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const signed = await signInSession({
+        provider: 'google',
+        email: trimmedEmail,
+        name: googleName.trim() || undefined
+      });
+      onSignedIn(signed);
+      setGoogleStep(false);
+      setOpenMenu(null);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailInput.trim() || !passwordInput.trim()) {
+      setAuthError('Enter both email and password');
+      return;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const signed = await signInSession({
+        provider: 'email',
+        email: emailInput.trim()
+      });
+      onSignedIn(signed);
+      setPasswordInput('');
+      setOpenMenu(null);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Login failed');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
 
   const tabs: Array<{ id: AppTab; label: string; icon: React.ReactNode }> = [
     { id: 'explore', label: 'Explore', icon: <LayoutDashboard size={13} /> },
@@ -68,7 +162,7 @@ export default function TopNavBar({
   return (
     <header
       ref={headerRef}
-      className="relative z-50 flex h-[64px] shrink-0 items-center justify-between border-b border-white/10 bg-[#050d18]/75 px-3.5 backdrop-blur-2xl md:h-[68px] md:px-5"
+      className="relative z-50 flex h-[64px] shrink-0 items-center justify-between border-b border-white/10 bg-[#050d18]/80 px-3.5 backdrop-blur-2xl md:h-[68px] md:px-5"
     >
       {/* Left: iOS App Icon & Title */}
       <div className="flex min-w-0 items-center gap-3 md:gap-6">
@@ -116,7 +210,7 @@ export default function TopNavBar({
         </nav>
       </div>
 
-      {/* Right: Dynamic Island Pill & iOS Action Circles */}
+      {/* Right: Dynamic Island Pill, Notifications, Settings & Login/Account */}
       <div className="flex items-center gap-2 md:gap-2.5">
         <div className="hidden items-center gap-2 rounded-full border border-white/12 bg-black/45 px-3 py-1.5 backdrop-blur-xl lg:flex">
           <span className="relative flex h-2 w-2">
@@ -168,23 +262,39 @@ export default function TopNavBar({
           <SlidersHorizontal size={15} />
         </button>
 
-        <button
-          aria-label="Researcher profile"
-          aria-expanded={openMenu === 'profile'}
-          onClick={() => setOpenMenu((m) => (m === 'profile' ? null : 'profile'))}
-          className="flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] p-1 pr-1 xl:pr-3 hover:bg-white/12"
-        >
-          <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-ios-blue to-ios-indigo text-[10px] font-bold text-white shadow-inner">
-            AK
-          </span>
-          <span className="hidden text-left leading-tight xl:block">
-            <span className="block text-[11px] font-medium text-white">Dr. Aisha Khan</span>
-            <span className="block text-[9px] text-slate-400">INCOIS</span>
-          </span>
-        </button>
+        {!user ? (
+          <button
+            aria-label="Login"
+            aria-expanded={openMenu === 'auth'}
+            onClick={() => setOpenMenu((m) => (m === 'auth' ? null : 'auth'))}
+            className="flex h-9 items-center gap-1.5 rounded-full bg-ios-blue px-3.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.4)] hover:bg-[#1a8cff]"
+          >
+            <LogIn size={13} />
+            <span>Login</span>
+          </button>
+        ) : (
+          <button
+            aria-label="Account menu"
+            aria-expanded={openMenu === 'auth'}
+            onClick={() => setOpenMenu((m) => (m === 'auth' ? null : 'auth'))}
+            className="flex items-center gap-2 rounded-full border border-white/14 bg-white/[0.08] p-1 pr-2.5 hover:bg-white/14"
+          >
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-ios-blue to-ios-indigo text-[10px] font-bold text-white shadow-inner">
+              {user.initials}
+            </span>
+            <span className="hidden text-left leading-tight sm:block">
+              <span className="block max-w-[110px] truncate text-[11px] font-medium text-white">
+                {user.name}
+              </span>
+              <span className="block text-[9px] text-ios-cyan">
+                {user.provider === 'google' ? 'Google' : 'Signed In'}
+              </span>
+            </span>
+          </button>
+        )}
       </div>
 
-      {/* Popovers */}
+      {/* Notifications Popover */}
       {openMenu === 'notifications' && (
         <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(340px,calc(100vw-28px))] rounded-[22px] p-4">
           <div className="mb-3 flex items-center justify-between">
@@ -222,6 +332,7 @@ export default function TopNavBar({
         </div>
       )}
 
+      {/* Display Settings Popover */}
       {openMenu === 'settings' && (
         <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(310px,calc(100vw-28px))] rounded-[22px] p-4">
           <div className="mb-3 flex items-center justify-between">
@@ -280,27 +391,184 @@ export default function TopNavBar({
         </div>
       )}
 
-      {openMenu === 'profile' && (
-        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[268px] rounded-[22px] p-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-[13px] font-semibold text-white">Dr. Aisha Khan</p>
-              <p className="text-[10px] text-slate-400">Physical Oceanography · INCOIS</p>
+      {/* Login / Signed-In Account Popover */}
+      {openMenu === 'auth' && (
+        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(336px,calc(100vw-28px))] rounded-[22px] p-4">
+          {user ? (
+            <>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-ios-blue to-ios-indigo text-[13px] font-bold text-white">
+                    {user.initials}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-white">{user.name}</p>
+                    <p className="truncate text-[10px] text-slate-400">{user.email}</p>
+                  </div>
+                </div>
+                <button
+                  aria-label="Close account menu"
+                  onClick={() => setOpenMenu(null)}
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-slate-300 hover:text-white"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+
+              <div className="ios-popover-card mt-3 space-y-2 rounded-[16px] p-3 text-[11px] text-slate-300">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Provider</span>
+                  <span className="flex items-center gap-1.5 font-medium text-white">
+                    {user.provider === 'google' && <GoogleLogo size={13} />}
+                    {user.provider === 'google' ? 'Google Account' : 'Email Session'}
+                  </span>
+                </div>
+                <p className="flex items-center gap-1.5 text-ios-green">
+                  <CheckCircle2 size={13} /> INCOIS Catalog & Workspace Active
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  onSignOut();
+                  setOpenMenu(null);
+                }}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-[14px] border border-ios-red/35 bg-ios-red/15 py-2 text-[11px] font-semibold text-ios-red hover:bg-ios-red/25"
+              >
+                <LogOut size={13} /> Sign Out
+              </button>
+            </>
+          ) : googleStep ? (
+            <form onSubmit={handleGoogleContinue} className="space-y-3">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGoogleStep(false);
+                    setAuthError(null);
+                  }}
+                  className="flex items-center gap-1 text-[11px] font-medium text-ios-blue hover:text-ios-cyan"
+                >
+                  <ArrowLeft size={13} /> Back
+                </button>
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white">
+                  <GoogleLogo size={14} /> Continue with Google
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close login"
+                  onClick={() => setOpenMenu(null)}
+                  className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-slate-300 hover:text-white"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+
+              <div className="ios-popover-card space-y-2.5 rounded-[16px] p-3">
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-medium text-slate-400">Google Email</span>
+                  <input
+                    type="email"
+                    required
+                    placeholder="you@gmail.com"
+                    value={googleEmail}
+                    onChange={(e) => setGoogleEmail(e.target.value)}
+                    className="w-full rounded-[10px] border border-white/12 bg-[#091321] px-2.5 py-2 text-[11px] text-white outline-none focus:border-ios-blue"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-medium text-slate-400">
+                    Display Name (optional)
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="Your full name"
+                    value={googleName}
+                    onChange={(e) => setGoogleName(e.target.value)}
+                    className="w-full rounded-[10px] border border-white/12 bg-[#091321] px-2.5 py-2 text-[11px] text-white outline-none focus:border-ios-blue"
+                  />
+                </label>
+              </div>
+
+              {authError && <p className="text-[10px] text-ios-red">{authError}</p>}
+
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="flex w-full items-center justify-center gap-2 rounded-[14px] bg-white py-2.5 text-[12px] font-semibold text-slate-900 shadow-md hover:bg-slate-100 disabled:opacity-50"
+              >
+                <GoogleLogo size={15} />
+                {authLoading ? 'Signing in…' : 'Confirm Google Sign-In'}
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-[13px] font-semibold text-white">Sign in to OceanView 3D</p>
+                  <p className="text-[10px] text-slate-400">Save regions & comparison sessions</p>
+                </div>
+                <button
+                  aria-label="Close login"
+                  onClick={() => setOpenMenu(null)}
+                  className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-slate-300 hover:text-white"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setGoogleStep(true);
+                  setAuthError(null);
+                }}
+                className="flex w-full items-center justify-center gap-2.5 rounded-[14px] bg-white py-2.5 text-[12px] font-semibold text-slate-900 shadow-md hover:bg-slate-100"
+              >
+                <GoogleLogo size={16} />
+                <span>Continue with Google</span>
+              </button>
+
+              <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                <span className="h-px flex-1 bg-white/10" />
+                <span>or</span>
+                <span className="h-px flex-1 bg-white/10" />
+              </div>
+
+              <form onSubmit={handleEmailLogin} className="ios-popover-card space-y-2 rounded-[16px] p-3">
+                <div className="flex items-center gap-2 rounded-[10px] border border-white/12 bg-[#091321] px-2.5 py-1.5">
+                  <Mail size={13} className="shrink-0 text-slate-400" />
+                  <input
+                    type="email"
+                    placeholder="Email address"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    className="w-full bg-transparent text-[11px] text-white outline-none placeholder:text-slate-500"
+                  />
+                </div>
+                <div className="flex items-center gap-2 rounded-[10px] border border-white/12 bg-[#091321] px-2.5 py-1.5">
+                  <Lock size={13} className="shrink-0 text-slate-400" />
+                  <input
+                    type="password"
+                    placeholder="Password"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    className="w-full bg-transparent text-[11px] text-white outline-none placeholder:text-slate-500"
+                  />
+                </div>
+
+                {authError && <p className="text-[10px] text-ios-red">{authError}</p>}
+
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  className="w-full rounded-[12px] bg-ios-blue py-2 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.4)] hover:bg-[#1a8cff] disabled:opacity-50"
+                >
+                  {authLoading ? 'Signing in…' : 'Log In'}
+                </button>
+              </form>
             </div>
-            <button
-              aria-label="Close profile menu"
-              onClick={() => setOpenMenu(null)}
-              className="grid h-6 w-6 place-items-center rounded-full bg-white/10 text-slate-300 hover:text-white"
-            >
-              <X size={12} />
-            </button>
-          </div>
-          <div className="ios-popover-card mt-3 space-y-1.5 rounded-[16px] p-3 text-[11px] text-slate-300">
-            <p className="flex items-center gap-1.5 text-ios-green">
-              <CheckCircle2 size={13} /> ERDDAP Catalog Synced
-            </p>
-            <p className="text-slate-400">DEEPSYNC OceanView 3D v2.1</p>
-          </div>
+          )}
         </div>
       )}
     </header>

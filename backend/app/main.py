@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
-from app.routers import analytics, datasets, model, observations
+from app.routers import analytics, auth, datasets, model, observations
 
 app = FastAPI(
     title="DEEPSYNC OceanView 3D API",
@@ -36,6 +36,7 @@ app.include_router(model.router, prefix="/api/v1/model", tags=["model"])
 app.include_router(observations.router, prefix="/api/v1/observations", tags=["observations"])
 app.include_router(analytics.router, prefix="/api/v1/analytics", tags=["analytics"])
 app.include_router(datasets.router, prefix="/api/v1/datasets", tags=["datasets"])
+app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 
 
 @app.api_route("/api/v1/health", methods=["GET", "HEAD"])

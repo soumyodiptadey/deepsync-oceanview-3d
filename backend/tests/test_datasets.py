@@ -120,6 +120,23 @@ class DatasetCatalogTests(unittest.TestCase):
             matched = single.json()["matched_profile"]
             self.assertTrue(all(30.0 <= p["model"] <= 39.0 for p in matched))
 
+    def test_auth_session_google_and_email(self):
+        res = self.client.post(
+            "/api/v1/auth/session",
+            json={"provider": "google", "email": "researcher@incois.gov.in", "name": "Ocean Researcher"},
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["provider"], "google")
+        self.assertEqual(body["initials"], "OR")
+        self.assertTrue(len(body["token"]) > 10)
+
+        bad = self.client.post(
+            "/api/v1/auth/session",
+            json={"provider": "email", "email": "not-an-email"},
+        )
+        self.assertEqual(bad.status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()

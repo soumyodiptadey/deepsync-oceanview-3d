@@ -192,3 +192,13 @@ export interface DataSchemasPayload {
   netcdf_metadata: Record<string, unknown>;
   postgis_sql: string;
 }
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  initials: string;
+  provider: 'google' | 'email';
+  token: string;
+  signedInAt: string;
+}

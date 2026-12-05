@@ -38,6 +38,7 @@ import { REGION_PRESETS } from './data/mockData';
 import type {
   AppTab,
   ArgoFloat,
+  AuthUser,
   BoundingBox,
   CameraPreset,
   ColorPaletteId,
@@ -130,6 +131,14 @@ export default function App() {
   } | null>(null);
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [user, setUser] = useState<AuthUser | null>(() => {
+    try {
+      const saved = localStorage.getItem('deepsync_auth_user');
+      return saved ? (JSON.parse(saved) as AuthUser) : null;
+    } catch {
+      return null;
+    }
+  });
 
   const pushNotice = useCallback(
     (title: string, detail: string, level: NotificationItem['level'] = 'info') => {
@@ -370,6 +379,25 @@ export default function App() {
         onPaletteChange={setPalette}
         percentileClip={percentileClip}
         onTogglePercentileClip={() => setPercentileClip((v) => !v)}
+        user={user}
+        onSignedIn={(signed) => {
+          setUser(signed);
+          try {
+            localStorage.setItem('deepsync_auth_user', JSON.stringify(signed));
+          } catch {}
+          pushNotice(
+            'Signed In',
+            `Welcome ${signed.name} (${signed.provider === 'google' ? 'Google' : 'Email'}).`,
+            'success'
+          );
+        }}
+        onSignOut={() => {
+          setUser(null);
+          try {
+            localStorage.removeItem('deepsync_auth_user');
+          } catch {}
+          pushNotice('Signed Out', 'Session closed cleanly.', 'info');
+        }}
       />
 
       {activeTab === 'compare' && (

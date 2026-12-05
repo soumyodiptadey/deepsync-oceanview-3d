@@ -1,5 +1,6 @@
 import type {
   ArgoFloat,
+  AuthUser,
   BatchComparisonSummary,
   BoundingBox,
   ComparisonReadout,
@@ -274,6 +275,33 @@ export async function fetchBatchComparison(params: {
       difference: c.difference,
       agreementPct: c.agreement_pct
     }))
+  };
+}
+
+export async function signInSession(params: {
+  provider: 'google' | 'email';
+  email: string;
+  name?: string;
+}): Promise<AuthUser> {
+  const res = await fetch(`${API_BASE_URL}/auth/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider: params.provider,
+      email: params.email,
+      name: params.name
+    })
+  });
+  if (!res.ok) throw new Error(`auth/session failed: ${await errorDetail(res)}`);
+  const item = await res.json();
+  return {
+    id: item.id,
+    name: item.name,
+    email: item.email,
+    initials: item.initials,
+    provider: item.provider,
+    token: item.token,
+    signedInAt: item.signed_in_at
   };
 }
 

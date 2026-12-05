@@ -186,7 +186,7 @@ export default function TopNavBar({
 
       {/* Popovers */}
       {openMenu === 'notifications' && (
-        <div className="ios-glass absolute right-3.5 top-[70px] z-50 w-[min(340px,calc(100vw-28px))] rounded-[22px] p-4">
+        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(340px,calc(100vw-28px))] rounded-[22px] p-4">
           <div className="mb-3 flex items-center justify-between">
             <p className="text-[11px] font-semibold tracking-wide text-white">Telemetry Activity</p>
             <div className="flex items-center gap-2">
@@ -209,7 +209,7 @@ export default function TopNavBar({
               <p className="py-5 text-center text-[11px] text-slate-400">No recent telemetry events.</p>
             ) : (
               notifications.map((n) => (
-                <div key={n.id} className="ios-inset-group rounded-[14px] p-2.5">
+                <div key={n.id} className="ios-popover-card rounded-[14px] p-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-medium text-white">{n.title}</span>
                     <span className="font-mono text-[9px] text-slate-400">{n.timestamp}</span>
@@ -223,7 +223,7 @@ export default function TopNavBar({
       )}
 
       {openMenu === 'settings' && (
-        <div className="ios-glass absolute right-3.5 top-[70px] z-50 w-[min(310px,calc(100vw-28px))] rounded-[22px] p-4">
+        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(310px,calc(100vw-28px))] rounded-[22px] p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Palette size={14} className="text-ios-cyan" />
@@ -238,7 +238,7 @@ export default function TopNavBar({
             </button>
           </div>
           <div className="space-y-3">
-            <div className="ios-inset-group rounded-[16px] p-3">
+            <div className="ios-popover-card rounded-[16px] p-3">
               <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Color Scale
               </p>
@@ -256,7 +256,7 @@ export default function TopNavBar({
                 ))}
               </div>
             </div>
-            <div className="ios-inset-group flex items-center justify-between rounded-[16px] p-3">
+            <div className="ios-popover-card flex items-center justify-between rounded-[16px] p-3">
               <div className="pr-2">
                 <p className="text-[12px] font-medium text-white">Percentile Clipping</p>
                 <p className="text-[10px] text-slate-400">5th–95th adaptive contrast</p>
@@ -281,7 +281,7 @@ export default function TopNavBar({
       )}
 
       {openMenu === 'profile' && (
-        <div className="ios-glass absolute right-3.5 top-[70px] z-50 w-[268px] rounded-[22px] p-4">
+        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[268px] rounded-[22px] p-4">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[13px] font-semibold text-white">Dr. Aisha Khan</p>
@@ -295,7 +295,7 @@ export default function TopNavBar({
               <X size={12} />
             </button>
           </div>
-          <div className="ios-inset-group mt-3 space-y-1.5 rounded-[16px] p-3 text-[11px] text-slate-300">
+          <div className="ios-popover-card mt-3 space-y-1.5 rounded-[16px] p-3 text-[11px] text-slate-300">
             <p className="flex items-center gap-1.5 text-ios-green">
               <CheckCircle2 size={13} /> ERDDAP Catalog Synced
             </p>

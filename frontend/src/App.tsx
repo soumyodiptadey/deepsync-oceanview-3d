@@ -630,7 +630,7 @@ export default function App() {
               onClick={() => setMobileSheet('none')}
             >
               <div
-                className="ios-glass flex max-h-[82vh] w-full flex-col rounded-t-[28px] p-3.5 pb-6"
+                className="ios-popover-solid flex max-h-[82vh] w-full flex-col rounded-t-[28px] p-3.5 pb-6"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="mb-2 flex items-center justify-between">

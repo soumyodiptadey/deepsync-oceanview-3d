@@ -69,6 +69,20 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   -webkit-backdrop-filter: blur(24px) saturate(180%);
 }
 
+/* Solid non-transparent surfaces for top-bar popovers & modal dialogs */
+.ios-popover-solid {
+  background: #0a1728;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.ios-popover-card {
+  background: #12243b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
 .heat-gradient {
   background: linear-gradient(180deg, #ff453a 0%, #ff9f0a 22%, #ffd60a 40%, #30d158 60%, #5ac8fa 78%, #0a84ff 100%);
 }

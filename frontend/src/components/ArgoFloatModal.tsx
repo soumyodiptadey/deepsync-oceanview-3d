@@ -36,7 +36,7 @@ export default function ArgoFloatModal({
       role="dialog"
       aria-modal="true"
       aria-label={`Argo Float ${float.id}`}
-      className="ios-glass absolute left-1/2 top-1/2 z-40 w-[min(336px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-[24px] p-4"
+      className="ios-popover-solid absolute left-1/2 top-1/2 z-40 w-[min(336px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 rounded-[24px] p-4"
     >
       <div className="mb-3 flex items-center justify-between">
         <div>
@@ -54,7 +54,7 @@ export default function ArgoFloatModal({
         </button>
       </div>
 
-      <div className="ios-inset-group mb-3 divide-y divide-white/[0.07] rounded-[16px] px-3 py-1 text-[11px]">
+      <div className="ios-popover-card mb-3 divide-y divide-white/[0.07] rounded-[16px] px-3 py-1 text-[11px]">
         <div className="flex justify-between py-2">
           <span className="text-slate-400">Location</span>
           <span className="font-mono text-white">
@@ -85,7 +85,7 @@ export default function ArgoFloatModal({
         ) : null}
       </div>
 
-      <div className="ios-inset-group mb-3 rounded-[16px] p-3">
+      <div className="ios-popover-card mb-3 rounded-[16px] p-3">
         <div className="mb-1.5 flex justify-between text-[10px] font-medium text-slate-400">
           <span>Depth (m)</span>
           <span>Temp (°C) / Sal (PSU)</span>

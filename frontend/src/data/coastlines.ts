@@ -1,4 +1,4 @@
-// Geographic polygons, coastline outlines, and Indian Ocean bathymetric relief model
+// Geographic polygons, coastline outlines, and Indian Ocean topographic/bathymetric relief model
 
 export interface CoastPolyline {
   name: string;
@@ -11,7 +11,7 @@ export const INDIAN_OCEAN_COASTLINES: CoastPolyline[] = [
     name: 'India & Northern Rim',
     closed: true,
     coords: [
-      [27.0, 56.0],
+      [28.0, 56.0],
       [25.2, 61.5],
       [24.8, 66.8],
       [23.2, 68.5],
@@ -36,8 +36,8 @@ export const INDIAN_OCEAN_COASTLINES: CoastPolyline[] = [
       [21.2, 92.1],
       [18.5, 93.8],
       [16.0, 94.3],
-      [16.0, 98.0],
-      [27.0, 98.0]
+      [16.0, 99.0],
+      [28.0, 99.0]
     ]
   },
   {
@@ -57,7 +57,7 @@ export const INDIAN_OCEAN_COASTLINES: CoastPolyline[] = [
     name: 'Arabian Peninsula & Horn of Africa',
     closed: true,
     coords: [
-      [27.0, 44.0],
+      [28.0, 44.0],
       [25.5, 56.4],
       [23.6, 58.6],
       [20.5, 58.9],
@@ -68,9 +68,9 @@ export const INDIAN_OCEAN_COASTLINES: CoastPolyline[] = [
       [8.5, 50.2],
       [4.5, 47.9],
       [1.8, 45.1],
-      [-6.0, 40.0],
-      [-6.0, 38.0],
-      [27.0, 38.0]
+      [-7.0, 40.0],
+      [-7.0, 38.0],
+      [28.0, 38.0]
     ]
   },
   {
@@ -87,7 +87,6 @@ export const INDIAN_OCEAN_COASTLINES: CoastPolyline[] = [
   }
 ];
 
-/** Point-in-polygon check for [lat, lon] inside closed landmass rings. */
 function pointInRing(lat: number, lon: number, ring: Array<[number, number]>): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -108,8 +107,7 @@ export function isLandmass(lat: number, lon: number): boolean {
   return false;
 }
 
-/** Distance in degrees from [lat, lon] to nearest coastline vertex (approx). */
-function coastProximityDeg(lat: number, lon: number): number {
+export function coastProximityDeg(lat: number, lon: number): number {
   let minD2 = Infinity;
   for (const poly of INDIAN_OCEAN_COASTLINES) {
     const coords = poly.coords;
@@ -130,20 +128,36 @@ function coastProximityDeg(lat: number, lon: number): number {
 }
 
 /**
- * Analytical Indian Ocean bathymetric depth in meters (0..2000m clamped for display).
+ * Topographic elevation above sea level (scene units, 0..0.42) when inside landmass,
+ * tapering smoothly to 0 right at the coastline so waves lap naturally onto the beach.
+ */
+export function landElevationUnits(lat: number, lon: number): number {
+  const distCoast = coastProximityDeg(lat, lon);
+  const inland = Math.min(1.0, distCoast / 2.2);
+  // Western Ghats / Deccan / Central Sri Lanka mountain ridgelines
+  const ridgeNoise =
+    0.5 +
+    0.32 * Math.sin(lon * 1.4 + lat * 0.9) * Math.cos(lat * 1.6 - lon * 0.7) +
+    0.18 * Math.sin(lon * 2.9 - lat * 2.4);
+  const westernGhats =
+    lon >= 72.5 && lon <= 77.5 && lat >= 8.5 && lat <= 20.5
+      ? Math.exp(-Math.pow((lon - (76.2 - (lat - 8.5) * 0.25)) / 0.9, 2)) * 0.16
+      : 0;
+  return 0.015 + inland * (0.14 + 0.22 * Math.max(0, ridgeNoise)) + westernGhats;
+}
+
+/**
+ * Analytical Indian Ocean bathymetric depth in meters (15..1980m).
  * Captures continental shelves, Chagos-Laccadive Ridge, Carlsberg Ridge, Bengal Fan,
  * and Andaman Trench so the 3D seafloor looks physically realistic.
  */
 export function indianOceanBathymetryM(lat: number, lon: number): number {
-  if (isLandmass(lat, lon)) {
-    return 40; // shallow shelf edge right under extruded land
-  }
   const distCoast = coastProximityDeg(lat, lon);
-  // Continental shelf & steep slope transition around ~1.3 deg offshore
-  const shelfFactor = 1.0 - Math.exp(-Math.pow(distCoast / 1.45, 1.7));
-  let depth = 120 + shelfFactor * 1720;
+  // Smooth shallow shelf rising cleanly to 0m at the beach
+  const shelfFactor = 1.0 - Math.exp(-Math.pow(distCoast / 1.4, 1.75));
+  let depth = 18 + shelfFactor * 1820;
 
-  // Chagos-Laccadive Ridge (~72.5E - 74E, 0N - 14N): shallower seamount chain
+  // Chagos-Laccadive Ridge (~72.5E - 74E, 0N - 14N)
   const laccadive = Math.exp(-Math.pow((lon - 73.1) / 1.3, 2)) * (lat < 14.5 ? 1.0 : 0.2);
   depth -= laccadive * 540;
 
@@ -156,17 +170,17 @@ export function indianOceanBathymetryM(lat: number, lon: number): number {
   const ninetyEast = Math.exp(-Math.pow((lon - 90.0) / 1.1, 2)) * (lat < 16 ? 1.0 : 0.3);
   depth -= ninetyEast * 360;
 
-  // Bay of Bengal Fan: gently slopes deeper southward
+  // Bay of Bengal Fan
   if (lon > 80 && lat > 8) {
     const fanSlope = Math.max(0, (lat - 10) / 12);
     depth -= fanSlope * 280;
   }
 
-  // Natural abyssal roughness (multi-frequency ridge/seamount undulation)
+  // Natural abyssal ridge/seamount undulation
   const micro =
-    95 * Math.sin(lon * 0.55 + lat * 0.35) * Math.cos(lat * 0.62 - lon * 0.25) +
+    90 * Math.sin(lon * 0.55 + lat * 0.35) * Math.cos(lat * 0.62 - lon * 0.25) +
     45 * Math.sin(lon * 1.3 - lat * 1.1);
   depth += micro * shelfFactor;
 
-  return Math.max(60, Math.min(1980, depth));
+  return Math.max(15, Math.min(1980, depth));
 }

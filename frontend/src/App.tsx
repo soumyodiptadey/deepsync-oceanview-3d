@@ -97,7 +97,7 @@ export default function App() {
   const [timelineStep, setTimelineStep] = useState(4);
   const timeOffset = timelineStep - 4;
 
-  const [opacity, setOpacity] = useState(0.78);
+  const [opacity, setOpacity] = useState(0.58);
   const [resetToken, setResetToken] = useState(0);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('3d');
   const [tool, setTool] = useState<ViewerTool>('select');

@@ -81,6 +81,7 @@ function timelineDaysFor(timeISO: string | null, availableTimes: string[]): stri
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('explore');
   const [mobileSheet, setMobileSheet] = useState<MobileSheet>('none');
+  const [panelsVisible, setPanelsVisible] = useState(true);
   const [datasets, setDatasets] = useState<DatasetDefinition[]>([MOCK_DATASET]);
   const [datasetId, setDatasetId] = useState('mock');
   const [variable, setVariable] = useState<VariableKind>('temperature');
@@ -425,6 +426,8 @@ export default function App() {
         onTogglePercentileClip={() => setPercentileClip((v) => !v)}
         quality={quality}
         onQualityChange={handleQualityChange}
+        panelsVisible={panelsVisible}
+        onTogglePanels={() => setPanelsVisible((v) => !v)}
         user={user}
         onSignedIn={(signed) => {
           setUser(signed);
@@ -447,42 +450,201 @@ export default function App() {
       />
 
       {activeTab === 'compare' && (
-        <CompareView
-          datasets={datasets}
-          datasetId={datasetId}
-          variable={variable}
-          depth={depth}
-          bbox={bbox}
-          timeOffset={timeOffset}
-          onSelectFloatInExplore={(floatId) => {
-            const found = floats.find((f) => f.id === floatId);
-            if (found) {
-              setSelectedFloat(found);
-              setShowFloatModal(true);
-            }
-            setActiveTab('explore');
-          }}
-        />
+        <div className="flex min-h-0 flex-1 flex-col pt-[60px] md:pt-[64px]">
+          <CompareView
+            datasets={datasets}
+            datasetId={datasetId}
+            variable={variable}
+            depth={depth}
+            bbox={bbox}
+            timeOffset={timeOffset}
+            onSelectFloatInExplore={(floatId) => {
+              const found = floats.find((f) => f.id === floatId);
+              if (found) {
+                setSelectedFloat(found);
+                setShowFloatModal(true);
+              }
+              setActiveTab('explore');
+            }}
+          />
+        </div>
       )}
       {activeTab === 'catalog' && (
-        <CatalogView
-          datasets={datasets}
-          activeDatasetId={datasetId}
-          onLoadDataset={(id) => {
-            handleDatasetChange(id);
-            setActiveTab('explore');
-          }}
-        />
+        <div className="flex min-h-0 flex-1 flex-col pt-[60px] md:pt-[64px]">
+          <CatalogView
+            datasets={datasets}
+            activeDatasetId={datasetId}
+            onLoadDataset={(id) => {
+              handleDatasetChange(id);
+              setActiveTab('explore');
+            }}
+          />
+        </div>
       )}
       <div
         className={
           activeTab === 'explore'
-            ? 'relative flex min-h-0 flex-1 gap-3 p-2.5 pb-[72px] md:p-3 md:pb-3'
+            ? 'relative min-h-0 flex-1 overflow-hidden'
             : 'hidden'
         }
       >
-          {/* Desktop Left Sidebar */}
-          <div className="hidden lg:flex">
+        {/* Full-bleed edge-to-edge 3D Ocean Spatial Canvas */}
+        <main className="absolute inset-0">
+          <OceanCanvas
+            regionId={regionId}
+            bbox={bbox}
+            floats={floats}
+            gliders={gliders}
+            vectors={vectors}
+            selectedFloatId={selectedFloat?.id ?? null}
+            selectedGliderId={selectedGlider?.id ?? null}
+            onSelectFloat={(item) => {
+              setSelectedFloat(item);
+              setSelectedGlider(null);
+              setShowGliderModal(false);
+              setShowFloatModal(true);
+            }}
+            onSelectGlider={(g) => {
+              setSelectedGlider(g);
+              setSelectedFloat(null);
+              setShowFloatModal(false);
+              setShowGliderModal(true);
+            }}
+            onProbePoint={(pt) => {
+              if (tool === 'select') setProbedPoint(pt);
+            }}
+            layers={layers}
+            modelOpacity={opacity}
+            sliceDepthM={depth}
+            resetToken={resetToken}
+            cameraPreset={cameraPreset}
+            gridData={gridData}
+            tool={tool}
+            palette={palette}
+            percentileClip={percentileClip}
+            quality={quality}
+            active={activeTab === 'explore'}
+            measurePoints={measurePoints}
+            onAddMeasurePoint={(pt, summary) => {
+              setMeasurePoints((prev) => (prev.length >= 2 ? [pt] : [...prev, pt]));
+              setMeasureSummary(summary);
+            }}
+          />
+        </main>
+
+        {/* Center Safe-Zone Floating Liquid Glass Overlays */}
+        <div
+          className={`pointer-events-none absolute bottom-[148px] top-[64px] z-10 transition-all duration-300 md:bottom-[92px] md:top-[68px] ${
+            panelsVisible ? 'left-3 right-3 lg:left-[312px] lg:right-[332px]' : 'left-3 right-3'
+          }`}
+        >
+          <QuickRegionBar
+            regionId={regionId}
+            bbox={bbox}
+            onSelectRegion={handleSelectRegionPreset}
+          />
+          {activeVariableDef ? (
+            <DepthLegend
+              variable={activeVariableDef}
+              minValue={gridData?.minValue}
+              maxValue={gridData?.maxValue}
+              palette={palette}
+            />
+          ) : null}
+          <CompassBadge />
+          <MapSymbolsLegend layers={layers} />
+
+          <ViewerToolbar
+            tool={tool}
+            onToolChange={(nextTool) => {
+              setTool(nextTool);
+              if (nextTool !== 'measure') {
+                setMeasurePoints([]);
+                setMeasureSummary(null);
+              }
+            }}
+            cameraPreset={cameraPreset}
+            onCameraPresetChange={setCameraPreset}
+            onRecenter={() => {
+              setCameraPreset('3d');
+              setTool('select');
+              setResetToken((prev) => prev + 1);
+            }}
+          />
+
+          <ProbeReadoutPill
+            probedPoint={probedPoint}
+            measureSummary={measureSummary}
+            unit={gridData?.unit ?? ''}
+            onClear={() => {
+              setProbedPoint(null);
+              setMeasurePoints([]);
+              setMeasureSummary(null);
+            }}
+          />
+
+          {/* Bottom-right Active Dataset & Basin Pill */}
+          <div className="ios-glass pointer-events-auto absolute bottom-0 right-0 hidden max-w-[300px] rounded-[20px] px-3 py-2 sm:block">
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-ios-blue/25 px-2 py-0.5 text-[8px] font-semibold uppercase text-ios-cyan">
+                {activeRegionName}
+              </span>
+              <p className="truncate text-[10px] font-medium text-white">{selectedDataset?.title}</p>
+            </div>
+            <p className={`mt-0.5 text-[9px] ${dataError ? 'text-ios-orange' : 'text-ios-green'}`}>
+              {dataError ?? sourceStatus}
+            </p>
+          </div>
+
+          {/* Mobile/Tablet Floating Sheet Triggers (< lg) */}
+          <div className="pointer-events-auto absolute bottom-12 right-0 flex gap-1.5 sm:bottom-14 lg:hidden">
+            <button
+              onClick={() => setMobileSheet((s) => (s === 'controls' ? 'none' : 'controls'))}
+              className="ios-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-white"
+            >
+              <SlidersHorizontal size={12} className="text-ios-cyan" /> Controls
+            </button>
+            <button
+              onClick={() => setMobileSheet((s) => (s === 'inspector' ? 'none' : 'inspector'))}
+              className="ios-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-white"
+            >
+              <Activity size={12} className="text-ios-green" /> Inspector
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Center Floating Liquid Glass Scrubber */}
+        <div
+          className={`pointer-events-none absolute bottom-[68px] z-20 transition-all duration-300 md:bottom-3 ${
+            panelsVisible ? 'left-3 right-3 lg:left-[312px] lg:right-[332px]' : 'left-3 right-3'
+          }`}
+        >
+          <TimelineBar
+            days={timelineDays}
+            activeStepIndex={timelineStep}
+            isPlaying={isPlaying}
+            onTogglePlay={() => setIsPlaying((previous) => !previous)}
+            onSelectStep={setTimelineStep}
+          />
+        </div>
+
+        {showFloatModal && selectedFloat ? (
+          <ArgoFloatModal
+            float={selectedFloat}
+            canCompare={canCompare}
+            comparing={comparing}
+            onClose={() => setShowFloatModal(false)}
+            onCompareWithModel={handleCompareWithModel}
+          />
+        ) : null}
+
+        {showGliderModal && selectedGlider ? (
+          <GliderModal glider={selectedGlider} onClose={() => setShowGliderModal(false)} />
+        ) : null}
+
+        {/* Desktop Floating Left Sidebar */}
+        {panelsVisible && (
+          <div className="pointer-events-auto absolute bottom-3 left-3 top-[68px] z-20 hidden lg:flex">
             <LeftSidebar
               datasets={datasets}
               datasetId={datasetId}
@@ -520,151 +682,11 @@ export default function App() {
               }}
             />
           </div>
+        )}
 
-          {/* Center 3D Ocean Viewport */}
-          <main className="flex min-w-0 flex-1 flex-col gap-2.5">
-            <div className="ios-glass relative flex-1 overflow-hidden rounded-[24px]">
-              <OceanCanvas
-                regionId={regionId}
-                bbox={bbox}
-                floats={floats}
-                gliders={gliders}
-                vectors={vectors}
-                selectedFloatId={selectedFloat?.id ?? null}
-                selectedGliderId={selectedGlider?.id ?? null}
-                onSelectFloat={(item) => {
-                  setSelectedFloat(item);
-                  setSelectedGlider(null);
-                  setShowGliderModal(false);
-                  setShowFloatModal(true);
-                }}
-                onSelectGlider={(g) => {
-                  setSelectedGlider(g);
-                  setSelectedFloat(null);
-                  setShowFloatModal(false);
-                  setShowGliderModal(true);
-                }}
-                onProbePoint={(pt) => {
-                  if (tool === 'select') setProbedPoint(pt);
-                }}
-                layers={layers}
-                modelOpacity={opacity}
-                sliceDepthM={depth}
-                resetToken={resetToken}
-                cameraPreset={cameraPreset}
-                gridData={gridData}
-                tool={tool}
-                palette={palette}
-                percentileClip={percentileClip}
-                quality={quality}
-                active={activeTab === 'explore'}
-                measurePoints={measurePoints}
-                onAddMeasurePoint={(pt, summary) => {
-                  setMeasurePoints((prev) => (prev.length >= 2 ? [pt] : [...prev, pt]));
-                  setMeasureSummary(summary);
-                }}
-              />
-
-              <QuickRegionBar
-                regionId={regionId}
-                bbox={bbox}
-                onSelectRegion={handleSelectRegionPreset}
-              />
-              {activeVariableDef ? (
-                <DepthLegend
-                  variable={activeVariableDef}
-                  minValue={gridData?.minValue}
-                  maxValue={gridData?.maxValue}
-                  palette={palette}
-                />
-              ) : null}
-              <CompassBadge />
-              <MapSymbolsLegend layers={layers} />
-
-              <ViewerToolbar
-                tool={tool}
-                onToolChange={(nextTool) => {
-                  setTool(nextTool);
-                  if (nextTool !== 'measure') {
-                    setMeasurePoints([]);
-                    setMeasureSummary(null);
-                  }
-                }}
-                cameraPreset={cameraPreset}
-                onCameraPresetChange={setCameraPreset}
-                onRecenter={() => {
-                  setCameraPreset('3d');
-                  setTool('select');
-                  setResetToken((prev) => prev + 1);
-                }}
-              />
-
-              <ProbeReadoutPill
-                probedPoint={probedPoint}
-                measureSummary={measureSummary}
-                unit={gridData?.unit ?? ''}
-                onClear={() => {
-                  setProbedPoint(null);
-                  setMeasurePoints([]);
-                  setMeasureSummary(null);
-                }}
-              />
-
-              {/* Bottom-right Active Dataset & Basin Geography Pill */}
-              <div className="ios-glass absolute bottom-3.5 right-3.5 hidden max-w-[330px] rounded-[18px] px-3 py-2 sm:block">
-                <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-ios-blue/25 px-2 py-0.5 text-[8px] font-semibold uppercase text-ios-cyan">
-                    {activeRegionName}
-                  </span>
-                  <p className="truncate text-[10px] font-medium text-white">{selectedDataset?.title}</p>
-                </div>
-                <p className={`mt-0.5 text-[9px] ${dataError ? 'text-ios-orange' : 'text-ios-green'}`}>
-                  {dataError ?? sourceStatus}
-                </p>
-              </div>
-
-              {/* Mobile/Tablet Floating Sheet Triggers (< lg) */}
-              <div className="absolute bottom-[54px] right-3.5 flex gap-1.5 sm:bottom-[72px] lg:hidden">
-                <button
-                  onClick={() => setMobileSheet((s) => (s === 'controls' ? 'none' : 'controls'))}
-                  className="ios-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-white"
-                >
-                  <SlidersHorizontal size={12} className="text-ios-cyan" /> Controls
-                </button>
-                <button
-                  onClick={() => setMobileSheet((s) => (s === 'inspector' ? 'none' : 'inspector'))}
-                  className="ios-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-white"
-                >
-                  <Activity size={12} className="text-ios-green" /> Inspector
-                </button>
-              </div>
-
-              {showFloatModal && selectedFloat ? (
-                <ArgoFloatModal
-                  float={selectedFloat}
-                  canCompare={canCompare}
-                  comparing={comparing}
-                  onClose={() => setShowFloatModal(false)}
-                  onCompareWithModel={handleCompareWithModel}
-                />
-              ) : null}
-
-              {showGliderModal && selectedGlider ? (
-                <GliderModal glider={selectedGlider} onClose={() => setShowGliderModal(false)} />
-              ) : null}
-            </div>
-
-            <TimelineBar
-              days={timelineDays}
-              activeStepIndex={timelineStep}
-              isPlaying={isPlaying}
-              onTogglePlay={() => setIsPlaying((previous) => !previous)}
-              onSelectStep={setTimelineStep}
-            />
-          </main>
-
-          {/* Desktop Right Sidebar */}
-          <div className="hidden lg:flex">
+        {/* Desktop Floating Right Sidebar */}
+        {panelsVisible && (
+          <div className="pointer-events-auto absolute bottom-3 right-3 top-[68px] z-20 hidden lg:flex">
             <RightSidebar
               readout={readout}
               profile={selectedFloat?.profile ?? []}
@@ -689,6 +711,7 @@ export default function App() {
               onExportCsv={handleExportCsv}
             />
           </div>
+        )}
 
           {/* Mobile/Tablet iOS Pull-Up Sheet Overlay */}
           {mobileSheet !== 'none' && (

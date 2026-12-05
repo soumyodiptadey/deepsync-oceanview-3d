@@ -39,9 +39,9 @@ export function DepthLegend({
         : 'heat-gradient';
 
   return (
-    <div className="ios-glass absolute left-3.5 top-[58px] hidden w-[148px] rounded-[18px] p-2.5 sm:block">
+    <div className="ios-glass pointer-events-none absolute left-0 top-[46px] hidden w-[148px] rounded-[22px] p-3 sm:block">
       <div className="mb-2">
-        <p className="text-[8px] font-semibold uppercase tracking-[0.14em] text-slate-400">Heat Scale</p>
+        <p className="text-[10px] font-semibold tracking-tight text-slate-300/80">Heat Scale</p>
         <p className="mt-0.5 truncate text-[10px] font-medium text-white" title={variable.label}>
           {variable.label}
         </p>
@@ -68,12 +68,12 @@ export function DepthLegend({
 
 export function CompassBadge() {
   return (
-    <div className="ios-glass absolute right-3.5 top-3.5 grid h-12 w-12 place-items-center rounded-full sm:h-13 sm:w-13">
+    <div className="ios-glass pointer-events-none absolute right-0 top-0 grid h-12 w-12 place-items-center rounded-full">
       <Compass size={18} className="text-ios-cyan" />
       <span className="absolute top-1 text-[7px] font-bold text-ios-red">N</span>
-      <span className="absolute bottom-1 text-[7px] text-slate-400">S</span>
-      <span className="absolute left-1.5 text-[7px] text-slate-400">W</span>
-      <span className="absolute right-1.5 text-[7px] text-slate-400">E</span>
+      <span className="absolute bottom-1 text-[7px] text-slate-300">S</span>
+      <span className="absolute left-1.5 text-[7px] text-slate-300">W</span>
+      <span className="absolute right-1.5 text-[7px] text-slate-300">E</span>
     </div>
   );
 }
@@ -124,12 +124,12 @@ export function MapSymbolsLegend({ layers }: { layers: LayerToggles }) {
   return (
     <section
       aria-label="Map symbol legend"
-      className="ios-glass pointer-events-none absolute right-3.5 top-[72px] hidden w-[166px] rounded-[18px] p-2.5 md:block"
+      className="ios-glass pointer-events-none absolute right-0 top-[56px] hidden w-[166px] rounded-[22px] p-3 md:block"
     >
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-[8px] font-semibold uppercase tracking-[0.14em] text-slate-400">Symbols</p>
-        <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[7px] font-semibold text-ios-cyan">
-          LEGEND
+        <p className="text-[10px] font-semibold tracking-tight text-slate-300/80">Symbols</p>
+        <span className="rounded-full bg-white/12 px-1.5 py-0.5 text-[8px] font-semibold text-ios-cyan">
+          Key
         </span>
       </div>
       <div className="space-y-1.5">
@@ -171,7 +171,7 @@ export function ViewerToolbar({
   ];
 
   return (
-    <div className="ios-pill absolute bottom-3.5 left-3.5 flex items-center gap-1 rounded-full p-1">
+    <div className="ios-pill pointer-events-auto absolute bottom-0 left-0 flex items-center gap-1 rounded-full p-1">
       {tools.map(({ id, icon: Icon, label }) => {
         const isActive = id === tool;
         return (
@@ -224,7 +224,7 @@ export function ProbeReadoutPill({
   if (!probedPoint && !measureSummary) return null;
 
   return (
-    <div className="ios-pill absolute bottom-14 left-3.5 flex max-w-[calc(100%-28px)] items-center gap-2.5 rounded-full px-3.5 py-1.5 font-mono text-[10px] text-ios-cyan sm:bottom-14">
+    <div className="ios-pill pointer-events-auto absolute bottom-12 left-0 flex max-w-full items-center gap-2.5 rounded-full px-3.5 py-1.5 font-mono text-[10px] text-ios-cyan">
       {measureSummary ? (
         <span className="truncate">
           {measureSummary.pointsCount === 1
@@ -260,12 +260,12 @@ export function QuickRegionBar({
   return (
     <>
       {/* Mobile compact active region badge */}
-      <div className="ios-pill absolute left-3 top-3 flex items-center gap-1.5 rounded-full px-2.5 py-1 sm:hidden">
+      <div className="ios-pill pointer-events-auto absolute left-0 top-0 flex items-center gap-1.5 rounded-full px-3 py-1 sm:hidden">
         <span className="h-2 w-2 rounded-full bg-ios-cyan shadow-[0_0_8px_#5AC8FA]" />
         <span className="text-[10px] font-semibold text-white">
           {activePreset?.shortName ?? 'Custom Basin'}
         </span>
-        <span className="font-mono text-[9px] text-slate-400">
+        <span className="font-mono text-[9px] text-slate-300">
           {bbox.south}°–{bbox.north}°
         </span>
       </div>
@@ -274,7 +274,7 @@ export function QuickRegionBar({
       <div
         role="tablist"
         aria-label="Quick study region switcher"
-        className="ios-pill absolute left-3.5 top-3.5 hidden items-center gap-0.5 rounded-full p-1 sm:flex"
+        className="ios-pill pointer-events-auto absolute left-0 top-0 hidden items-center gap-0.5 rounded-full p-1 sm:flex"
       >
         {REGION_PRESETS.map((preset) => {
           const active = preset.id === regionId;

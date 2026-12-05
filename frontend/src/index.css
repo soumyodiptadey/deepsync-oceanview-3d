@@ -11,12 +11,12 @@ html, body, #root {
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', ui-sans-serif, system-ui, sans-serif;
-  color: #f4f7fc;
+  color: #f5f8fd;
   overflow: hidden;
   background:
-    radial-gradient(circle at 18% -8%, rgba(10, 132, 255, 0.2), transparent 44%),
-    radial-gradient(circle at 86% 10%, rgba(94, 92, 230, 0.16), transparent 38%),
-    radial-gradient(circle at 50% 112%, rgba(50, 173, 230, 0.14), transparent 48%),
+    radial-gradient(circle at 20% -10%, rgba(10, 132, 255, 0.22), transparent 44%),
+    radial-gradient(circle at 86% 8%, rgba(94, 92, 230, 0.16), transparent 40%),
+    radial-gradient(circle at 50% 112%, rgba(90, 200, 250, 0.14), transparent 48%),
     #020810;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
@@ -27,11 +27,12 @@ button, select, input {
 }
 
 button, select {
-  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+  transition: border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
     color 180ms ease,
-    box-shadow 180ms ease,
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow 200ms ease,
+    opacity 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 button:active:not(:disabled) {
@@ -43,63 +44,65 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   outline-offset: 2px;
 }
 
-/* Latest iOS / visionOS Multi-Layer Liquid Glass Surfaces */
+/* iOS 26 / visionOS Multi-Layer Specular Liquid Glass */
 .ocean-panel,
 .ios-glass {
   background: linear-gradient(
-    158deg,
-    rgba(22, 46, 74, 0.64) 0%,
-    rgba(10, 24, 42, 0.72) 55%,
-    rgba(7, 17, 32, 0.8) 100%
+    152deg,
+    rgba(255, 255, 255, 0.105) 0%,
+    rgba(16, 34, 56, 0.52) 48%,
+    rgba(7, 17, 32, 0.68) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.19);
   box-shadow:
-    0 22px 54px rgba(0, 0, 0, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 1px 0 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(32px) saturate(195%);
-  -webkit-backdrop-filter: blur(32px) saturate(195%);
+    0 24px 60px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 1px 0 0 rgba(255, 255, 255, 0.11),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(36px) saturate(210%);
+  -webkit-backdrop-filter: blur(36px) saturate(210%);
 }
 
 .control-surface,
 .ios-inset-group {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.032));
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    0 4px 16px rgba(0, 0, 0, 0.18);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 6px 20px rgba(0, 0, 0, 0.16);
 }
 
 .ios-pill {
-  background: linear-gradient(155deg, rgba(20, 42, 68, 0.76), rgba(9, 21, 38, 0.82));
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.13), rgba(11, 24, 42, 0.64));
+  border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(26px) saturate(190%);
-  -webkit-backdrop-filter: blur(26px) saturate(190%);
+    0 12px 32px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(30px) saturate(200%);
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
 }
 
 .ios-dynamic-island {
-  background: #040912;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #03070f;
+  border: 1px solid rgba(255, 255, 255, 0.15);
   box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    0 10px 28px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-/* Solid non-transparent surfaces for top-bar popovers & modal sheets */
+/* Solid non-transparent surfaces for top-bar popovers, pickers & modal sheets */
 .ios-popover-solid {
   background: #0a1728;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.88),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    0 28px 72px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .ios-popover-card {
   background: #12243b;
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .heat-gradient {
@@ -124,8 +127,8 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 
 /* Native dark scrollbars with transparent corner */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -134,45 +137,45 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.2);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.36);
 }
 
-/* iOS-style UISlider */
+/* iOS 26 UISlider */
 input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
+  height: 7px;
   border-radius: 999px;
   background: linear-gradient(
     90deg,
     #0a84ff 0%,
     #5ac8fa var(--range-fill, 50%),
-    rgba(255, 255, 255, 0.15) var(--range-fill, 50%)
+    rgba(255, 255, 255, 0.16) var(--range-fill, 50%)
   );
   outline: none;
 }
 input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 21px;
-  height: 21px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: #ffffff;
   border: none;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.3);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.4);
   cursor: pointer;
-  transition: transform 140ms ease;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 input[type='range']::-webkit-slider-thumb:hover {
-  transform: scale(1.08);
+  transform: scale(1.09);
 }
 input[type='range']::-moz-range-thumb {
-  width: 19px;
-  height: 19px;
+  width: 20px;
+  height: 20px;
   border: none;
   border-radius: 50%;
   background: #ffffff;

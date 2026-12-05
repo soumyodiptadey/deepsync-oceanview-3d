@@ -30,14 +30,28 @@ interface RightSidebarProps {
   className?: string;
 }
 
-function StatCard({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
+function StatCard({
+  label,
+  value,
+  iconBg,
+  icon
+}: {
+  label: string;
+  value: string;
+  iconBg: string;
+  icon: React.ReactNode;
+}) {
   return (
-    <div className="ios-inset-group min-w-0 rounded-[14px] p-2.5">
-      <div className="mb-1 flex items-center justify-between text-slate-400">
-        <span className="text-[9px] font-semibold uppercase tracking-[0.06em]">{label}</span>
-        {icon}
+    <div className="ios-inset-group min-w-0 rounded-[18px] p-2.5">
+      <div className="mb-1.5 flex items-center justify-between gap-1">
+        <span className="text-[10px] font-medium text-slate-300/80">{label}</span>
+        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${iconBg}`}>
+          {icon}
+        </span>
       </div>
-      <p className="font-mono text-[11px] font-semibold leading-tight tabular-nums text-white">{value}</p>
+      <p className="truncate font-mono text-[14px] font-semibold leading-tight tracking-tight tabular-nums text-white">
+        {value}
+      </p>
     </div>
   );
 }
@@ -75,37 +89,40 @@ export default function RightSidebar({
         : 'bg-ios-blue/20 text-ios-cyan';
 
   return (
-    <aside className={className ?? 'ios-glass w-[322px] shrink-0 overflow-y-auto rounded-[24px] p-3'}>
-      <div className="mb-3 flex items-center justify-between px-1">
+    <aside
+      className={
+        className ??
+        'ios-glass w-[308px] shrink-0 overflow-y-auto rounded-[28px] p-3.5'
+      }
+    >
+      <div className="mb-3 flex items-center justify-between px-0.5">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ios-cyan">
-            Live Inspector
-          </p>
-          <p className="text-[11px] text-slate-400">Field intelligence & profiles</p>
+          <h2 className="text-[15px] font-semibold tracking-tight text-white">Live Inspector</h2>
+          <p className="text-[11px] text-slate-300/70">Telemetry & depth profiles</p>
         </div>
         <button
           onClick={onExportCsv}
           disabled={!gridData}
           title="Export active grid slice as CSV"
-          className="flex items-center gap-1 rounded-full border border-white/14 bg-ios-blue/20 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-ios-blue/35 disabled:opacity-40"
+          className="flex items-center gap-1 rounded-full bg-ios-blue/25 px-3 py-1.5 text-[10px] font-semibold text-white ring-1 ring-white/18 hover:bg-ios-blue/40 disabled:opacity-40"
         >
-          <Download size={11} /> CSV
+          <Download size={11} /> Export
         </button>
       </div>
 
-      <section className="mb-2.5 overflow-hidden rounded-[18px] border border-white/12 bg-gradient-to-br from-ios-blue/18 via-ios-indigo/10 to-transparent p-3">
-        <div className="mb-2.5 flex items-start gap-2.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] bg-ios-blue/20 text-ios-cyan ring-1 ring-white/15">
+      <section className="mb-2.5 overflow-hidden rounded-[20px] border border-white/15 bg-gradient-to-br from-ios-blue/22 via-ios-indigo/12 to-transparent p-3">
+        <div className="mb-2 flex items-start gap-2.5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] bg-ios-blue/25 text-ios-cyan ring-1 ring-white/20">
             <Sparkles size={16} />
           </span>
           <div className="min-w-0">
-            <p className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">Active Field</p>
-            <p className="mt-0.5 line-clamp-2 text-[12px] font-medium leading-4 text-white">
+            <p className="text-[10px] font-medium text-slate-300/80">Active Ocean Field</p>
+            <p className="mt-0.5 line-clamp-2 text-[12px] font-semibold leading-4 text-white">
               {gridData?.datasetTitle ?? 'In-situ Observation Mode'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 border-t border-white/10 pt-2 text-[10px] text-slate-300">
+        <div className="flex items-center gap-2 border-t border-white/12 pt-2 text-[10px] text-slate-200">
           <Database size={11} className="text-ios-cyan" />
           <span className="truncate font-mono">{gridData?.variable ?? 'Argo profiles'}</span>
           <span className={`ml-auto rounded-full px-2 py-0.5 font-mono text-[9px] font-semibold ${badgeStyle}`}>
@@ -116,24 +133,28 @@ export default function RightSidebar({
 
       <div className="mb-2.5 grid grid-cols-2 gap-2">
         <StatCard
-          label="Valid Values"
+          label="Valid Cells"
           value={(gridData?.points.length ?? 0).toLocaleString()}
-          icon={<BarChart3 size={12} />}
+          iconBg="bg-ios-blue/25 text-ios-cyan"
+          icon={<BarChart3 size={11} />}
         />
         <StatCard
           label="Active Fleet"
           value={`${floats.length} Argo · ${gliderLabel}`}
-          icon={<Anchor size={12} />}
+          iconBg="bg-ios-green/25 text-ios-green"
+          icon={<Anchor size={11} />}
         />
         <StatCard
           label="Field Min"
           value={gridData ? `${gridData.minValue.toFixed(2)} ${gridData.unit}` : '—'}
-          icon={<Activity size={12} />}
+          iconBg="bg-ios-teal/25 text-ios-cyan"
+          icon={<Activity size={11} />}
         />
         <StatCard
           label="Field Max"
           value={gridData ? `${gridData.maxValue.toFixed(2)} ${gridData.unit}` : '—'}
-          icon={<Activity size={12} />}
+          iconBg="bg-ios-orange/25 text-ios-orange"
+          icon={<Activity size={11} />}
         />
       </div>
 

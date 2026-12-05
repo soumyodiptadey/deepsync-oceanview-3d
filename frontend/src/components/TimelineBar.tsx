@@ -29,23 +29,23 @@ export default function TimelineBar({
   };
 
   return (
-    <div className="ios-glass flex h-[76px] shrink-0 items-center gap-3.5 rounded-[22px] px-4 py-2.5">
+    <div className="ios-glass pointer-events-auto flex h-[70px] shrink-0 items-center gap-3.5 rounded-[26px] px-4 py-2">
       <button
         aria-label={isPlaying ? 'Pause timeline' : 'Play timeline'}
         onClick={onTogglePlay}
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ios-blue text-white shadow-[0_4px_14px_rgba(10,132,255,0.45)]"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ios-blue text-white shadow-[0_4px_16px_rgba(10,132,255,0.45)]"
       >
         {isPlaying ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
       </button>
       <div className="min-w-0 flex-1">
-        <div className="mb-1.5 flex items-center justify-between">
+        <div className="mb-1 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <CalendarDays size={12} className="text-ios-cyan" />
-            <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+            <span className="text-[10px] font-semibold tracking-tight text-slate-300">
               Temporal Slice · T-{count - 1 - activeStepIndex}
             </span>
           </div>
-          <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[9px] text-ios-cyan">
+          <span className="rounded-full bg-white/12 px-2.5 py-0.5 font-mono text-[9px] font-medium text-ios-cyan">
             {days[activeStepIndex] ?? 'Latest'}
           </span>
         </div>

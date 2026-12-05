@@ -13,6 +13,8 @@ import {
   LogOut,
   Mail,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   SlidersHorizontal,
   User,
   UserPlus,
@@ -37,6 +39,8 @@ interface TopNavBarProps {
   onTogglePercentileClip: () => void;
   quality: GraphicsQuality;
   onQualityChange: (q: GraphicsQuality) => void;
+  panelsVisible: boolean;
+  onTogglePanels: () => void;
   user: AuthUser | null;
   onSignedIn: (user: AuthUser) => void;
   onSignOut: () => void;
@@ -80,6 +84,8 @@ export default function TopNavBar({
   onTogglePercentileClip,
   quality,
   onQualityChange,
+  panelsVisible,
+  onTogglePanels,
   user,
   onSignedIn,
   onSignOut
@@ -206,32 +212,30 @@ export default function TopNavBar({
   return (
     <header
       ref={headerRef}
-      className="relative z-50 flex h-[64px] shrink-0 items-center justify-between border-b border-white/10 bg-[#050d18]/80 px-3.5 backdrop-blur-2xl md:h-[68px] md:px-5"
+      className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center justify-between gap-2 px-3 pt-2.5 md:px-4 md:pt-3"
     >
-      {/* Left: iOS App Icon & Title */}
-      <div className="flex min-w-0 items-center gap-3 md:gap-6">
-        <button onClick={() => onTabChange('explore')} className="flex items-center gap-2.5 text-left">
-          <div className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[12px] bg-gradient-to-br from-[#0A84FF] via-[#32ADE6] to-[#5E5CE6] shadow-[0_6px_18px_rgba(10,132,255,0.35)] ring-1 ring-white/25 md:h-10 md:w-10">
-            <Waves size={18} className="text-white" />
+      {/* Left Floating Liquid Glass Cluster: App Icon + Tabs + Focus Toggle */}
+      <div className="ios-pill pointer-events-auto flex min-w-0 items-center gap-2 rounded-full p-1.5 pr-2.5 md:gap-2.5">
+        <button onClick={() => onTabChange('explore')} className="flex items-center gap-2 pl-0.5 text-left">
+          <div className="relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-[12px] bg-gradient-to-br from-[#0A84FF] via-[#32ADE6] to-[#5E5CE6] shadow-[0_6px_18px_rgba(10,132,255,0.4)] ring-1 ring-white/30">
+            <Waves size={16} className="text-white" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 pr-1">
             <div className="flex items-center gap-1.5">
-              <h1 className="truncate text-[14px] font-semibold tracking-tight text-white md:text-[15px]">
+              <h1 className="truncate text-[13px] font-semibold tracking-tight text-white md:text-[14px]">
                 OceanView
               </h1>
-              <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-ios-cyan ring-1 ring-white/15">
+              <span className="rounded-full bg-white/12 px-1.5 py-0.5 text-[8px] font-semibold tracking-wider text-ios-cyan ring-1 ring-white/20">
                 3D
               </span>
             </div>
-            <p className="hidden text-[10px] tracking-wide text-slate-400 sm:block">
-              DEEPSYNC · INCOIS
-            </p>
+            <p className="hidden text-[9px] tracking-wide text-slate-300/75 sm:block">DEEPSYNC · INCOIS</p>
           </div>
         </button>
 
         {/* Desktop iOS Segmented Control */}
         <nav
-          className="hidden h-9 items-center gap-0.5 rounded-full border border-white/12 bg-white/[0.06] p-1 backdrop-blur-xl md:flex"
+          className="hidden h-8 items-center gap-0.5 rounded-full bg-black/25 p-0.5 ring-1 ring-white/10 md:flex"
           aria-label="Primary"
         >
           {tabs.map((tab) => {
@@ -241,10 +245,10 @@ export default function TopNavBar({
                 key={tab.id}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => onTabChange(tab.id)}
-                className={`flex h-7 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-medium transition-all ${
+                className={`flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold transition-all ${
                   active
-                    ? 'bg-white/18 text-white shadow-[0_2px_10px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.22)]'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-white/22 text-white shadow-[0_2px_10px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.3)]'
+                    : 'text-slate-300/75 hover:text-white'
                 }`}
               >
                 {tab.icon} {tab.label}
@@ -252,11 +256,23 @@ export default function TopNavBar({
             );
           })}
         </nav>
+
+        {activeTab === 'explore' && (
+          <button
+            type="button"
+            aria-label={panelsVisible ? 'Hide side panels' : 'Show side panels'}
+            title={panelsVisible ? 'Focus full-screen 3D ocean' : 'Show side panels'}
+            onClick={onTogglePanels}
+            className="hidden h-8 w-8 place-items-center rounded-full bg-white/[0.08] text-slate-200 ring-1 ring-white/12 hover:bg-white/18 hover:text-white lg:grid"
+          >
+            {panelsVisible ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+          </button>
+        )}
       </div>
 
-      {/* Right: Dynamic Island Pill, Notifications, Settings, Sign Up & Log In */}
-      <div className="flex items-center gap-1.5 md:gap-2.5">
-        <div className="ios-dynamic-island hidden items-center gap-2 rounded-full px-3.5 py-1.5 xl:flex">
+      {/* Right Floating Liquid Glass Cluster: Dynamic Island, Utilities & Auth */}
+      <div className="pointer-events-auto flex items-center gap-1.5 md:gap-2">
+        <div className="ios-dynamic-island hidden h-10 items-center gap-2 rounded-full px-3.5 xl:flex">
           <span className="relative flex h-2 w-2">
             <span
               className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${
@@ -282,81 +298,83 @@ export default function TopNavBar({
           </span>
         </div>
 
-        <button
-          aria-label="Notifications"
-          aria-expanded={openMenu === 'notifications'}
-          onClick={() => setOpenMenu((m) => (m === 'notifications' ? null : 'notifications'))}
-          className={`relative grid h-9 w-9 place-items-center rounded-full border transition-all ${
-            openMenu === 'notifications'
-              ? 'border-ios-blue/60 bg-ios-blue/20 text-white'
-              : 'border-white/12 bg-white/[0.06] text-slate-300 hover:bg-white/12 hover:text-white'
-          }`}
-        >
-          <Bell size={15} />
-          {notifications.length > 0 && (
-            <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-ios-blue ring-2 ring-[#050d18]" />
-          )}
-        </button>
-
-        <button
-          aria-label="Settings"
-          aria-expanded={openMenu === 'settings'}
-          onClick={() => setOpenMenu((m) => (m === 'settings' ? null : 'settings'))}
-          className={`grid h-9 w-9 place-items-center rounded-full border transition-all ${
-            openMenu === 'settings'
-              ? 'border-ios-blue/60 bg-ios-blue/20 text-white'
-              : 'border-white/12 bg-white/[0.06] text-slate-300 hover:bg-white/12 hover:text-white'
-          }`}
-        >
-          <SlidersHorizontal size={15} />
-        </button>
-
-        {!user ? (
-          <div className="flex items-center gap-1.5">
-            <button
-              aria-label="Sign Up"
-              aria-expanded={openMenu === 'auth' && authMode === 'signup'}
-              onClick={() => openAuthModal('signup')}
-              className="hidden h-9 items-center gap-1.5 rounded-full border border-white/14 bg-white/[0.08] px-3 text-[11px] font-semibold text-white hover:bg-white/15 sm:flex"
-            >
-              <UserPlus size={13} className="text-ios-cyan" />
-              <span>Sign Up</span>
-            </button>
-            <button
-              aria-label="Log In"
-              aria-expanded={openMenu === 'auth' && authMode === 'login'}
-              onClick={() => openAuthModal('login')}
-              className="flex h-9 items-center gap-1.5 rounded-full bg-ios-blue px-3.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.4)] hover:bg-[#1a8cff]"
-            >
-              <LogIn size={13} />
-              <span>Log In</span>
-            </button>
-          </div>
-        ) : (
+        <div className="ios-pill flex items-center gap-1.5 rounded-full p-1">
           <button
-            aria-label="Account menu"
-            aria-expanded={openMenu === 'auth'}
-            onClick={() => setOpenMenu((m) => (m === 'auth' ? null : 'auth'))}
-            className="flex items-center gap-2 rounded-full border border-white/14 bg-white/[0.08] p-1 pr-2.5 hover:bg-white/14"
+            aria-label="Notifications"
+            aria-expanded={openMenu === 'notifications'}
+            onClick={() => setOpenMenu((m) => (m === 'notifications' ? null : 'notifications'))}
+            className={`relative grid h-8 w-8 place-items-center rounded-full transition-all ${
+              openMenu === 'notifications'
+                ? 'bg-ios-blue text-white shadow-[0_3px_10px_rgba(10,132,255,0.45)]'
+                : 'bg-white/[0.08] text-slate-200 hover:bg-white/18 hover:text-white'
+            }`}
           >
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-ios-blue to-ios-indigo text-[10px] font-bold text-white shadow-inner">
-              {user.initials}
-            </span>
-            <span className="hidden text-left leading-tight sm:block">
-              <span className="block max-w-[110px] truncate text-[11px] font-medium text-white">
-                {user.name}
-              </span>
-              <span className="block text-[9px] text-ios-cyan">
-                {user.provider === 'google' ? 'Google' : user.organization || 'Signed In'}
-              </span>
-            </span>
+            <Bell size={14} />
+            {notifications.length > 0 && (
+              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-ios-cyan ring-2 ring-[#071526]" />
+            )}
           </button>
-        )}
+
+          <button
+            aria-label="Settings"
+            aria-expanded={openMenu === 'settings'}
+            onClick={() => setOpenMenu((m) => (m === 'settings' ? null : 'settings'))}
+            className={`grid h-8 w-8 place-items-center rounded-full transition-all ${
+              openMenu === 'settings'
+                ? 'bg-ios-blue text-white shadow-[0_3px_10px_rgba(10,132,255,0.45)]'
+                : 'bg-white/[0.08] text-slate-200 hover:bg-white/18 hover:text-white'
+            }`}
+          >
+            <SlidersHorizontal size={14} />
+          </button>
+
+          {!user ? (
+            <div className="flex items-center gap-1">
+              <button
+                aria-label="Sign Up"
+                aria-expanded={openMenu === 'auth' && authMode === 'signup'}
+                onClick={() => openAuthModal('signup')}
+                className="hidden h-8 items-center gap-1.5 rounded-full bg-white/[0.1] px-3 text-[11px] font-semibold text-white hover:bg-white/20 sm:flex"
+              >
+                <UserPlus size={12} className="text-ios-cyan" />
+                <span>Sign Up</span>
+              </button>
+              <button
+                aria-label="Log In"
+                aria-expanded={openMenu === 'auth' && authMode === 'login'}
+                onClick={() => openAuthModal('login')}
+                className="flex h-8 items-center gap-1.5 rounded-full bg-ios-blue px-3.5 text-[11px] font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.45)] hover:bg-[#1a8cff]"
+              >
+                <LogIn size={12} />
+                <span>Log In</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              aria-label="Account menu"
+              aria-expanded={openMenu === 'auth'}
+              onClick={() => setOpenMenu((m) => (m === 'auth' ? null : 'auth'))}
+              className="flex h-8 items-center gap-2 rounded-full bg-white/[0.1] p-0.5 pr-2.5 hover:bg-white/18"
+            >
+              <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-ios-blue to-ios-indigo text-[10px] font-bold text-white shadow-inner">
+                {user.initials}
+              </span>
+              <span className="hidden text-left leading-tight sm:block">
+                <span className="block max-w-[105px] truncate text-[11px] font-medium text-white">
+                  {user.name}
+                </span>
+                <span className="block text-[9px] text-ios-cyan">
+                  {user.provider === 'google' ? 'Google' : user.organization || 'Signed In'}
+                </span>
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Notifications Popover */}
       {openMenu === 'notifications' && (
-        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(340px,calc(100vw-28px))] rounded-[22px] p-4">
+        <div className="ios-popover-solid pointer-events-auto absolute right-3.5 top-[66px] z-50 w-[min(340px,calc(100vw-28px))] rounded-[24px] p-4">
           <div className="mb-3 flex items-center justify-between">
             <p className="text-[11px] font-semibold tracking-wide text-white">Telemetry Activity</p>
             <div className="flex items-center gap-2">
@@ -394,7 +412,7 @@ export default function TopNavBar({
 
       {/* Display Settings Popover */}
       {openMenu === 'settings' && (
-        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(310px,calc(100vw-28px))] rounded-[22px] p-4">
+        <div className="ios-popover-solid pointer-events-auto absolute right-3.5 top-[66px] z-50 w-[min(316px,calc(100vw-28px))] rounded-[24px] p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Palette size={14} className="text-ios-cyan" />
@@ -487,7 +505,7 @@ export default function TopNavBar({
 
       {/* Auth Popover: Sign Up / Log In / Google / Profile */}
       {openMenu === 'auth' && (
-        <div className="ios-popover-solid absolute right-3.5 top-[70px] z-50 w-[min(346px,calc(100vw-28px))] rounded-[22px] p-4">
+        <div className="ios-popover-solid pointer-events-auto absolute right-3.5 top-[66px] z-50 w-[min(346px,calc(100vw-28px))] rounded-[24px] p-4">
           {user ? (
             <>
               <div className="flex items-center justify-between">

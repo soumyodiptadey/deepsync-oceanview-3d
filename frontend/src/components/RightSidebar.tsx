@@ -49,7 +49,7 @@ function StatCard({
           {icon}
         </span>
       </div>
-      <p className="truncate font-mono text-[14px] font-semibold leading-tight tracking-tight tabular-nums text-white">
+      <p className="truncate font-mono text-[12px] font-semibold leading-tight tracking-tight tabular-nums text-white sm:text-[13.5px]">
         {value}
       </p>
     </div>

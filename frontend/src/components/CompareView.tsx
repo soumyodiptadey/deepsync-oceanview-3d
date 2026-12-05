@@ -114,11 +114,11 @@ export default function CompareView({
             <GitCompareArrows size={18} />
           </span>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ios-cyan">
                 Multi-Float Validation
               </p>
-              <span className="rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-[9px] text-slate-300">
+              <span className="whitespace-nowrap rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-[9px] text-slate-300">
                 {bbox.south}°–{bbox.north}°N · {bbox.west}°–{bbox.east}°E
               </span>
             </div>
@@ -140,7 +140,7 @@ export default function CompareView({
                 setSelectedVar(nextVar);
               }
             }}
-            className="rounded-[12px] border border-white/12 bg-black/40 px-3 py-2 text-[11px] text-white outline-none"
+            className="w-full max-w-full rounded-[12px] border border-white/12 bg-black/40 px-3 py-2 text-[11px] text-white outline-none sm:w-auto"
           >
             {comparableDatasets.map((d) => (
               <option key={d.id} value={d.id} className="bg-[#081526]">
@@ -153,7 +153,7 @@ export default function CompareView({
             aria-label="Compare variable"
             value={selectedVar}
             onChange={(e) => setSelectedVar(e.target.value)}
-            className="rounded-[12px] border border-white/12 bg-black/40 px-3 py-2 text-[11px] text-white outline-none"
+            className="w-full max-w-full rounded-[12px] border border-white/12 bg-black/40 px-3 py-2 text-[11px] text-white outline-none sm:w-auto"
           >
             {comparableVars.map((v) => (
               <option key={v.name} value={v.name} className="bg-[#081526]">
@@ -293,9 +293,15 @@ export default function CompareView({
               </div>
               <div className="h-[220px] w-full min-w-0">
                 <ResponsiveContainer width="100%" height={220}>
-                  <BarChart data={summary.comparisons} margin={{ top: 10, right: 16, bottom: 16, left: 0 }}>
+                  <BarChart data={summary.comparisons} margin={{ top: 10, right: 16, bottom: 20, left: 0 }}>
                     <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="floatId" tick={{ fill: '#8E9BAE', fontSize: 9 }} interval={0} />
+                    <XAxis
+                      dataKey="floatId"
+                      tick={{ fill: '#8E9BAE', fontSize: 9 }}
+                      tickFormatter={(v) => `#${String(v).slice(-4)}`}
+                      interval="preserveStartEnd"
+                      minTickGap={12}
+                    />
                     <YAxis tick={{ fill: '#8E9BAE', fontSize: 10 }} width={42} />
                     <ReferenceLine y={0} stroke="rgba(255,255,255,0.28)" />
                     <Tooltip
@@ -317,7 +323,50 @@ export default function CompareView({
             <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
               Matched Float Observations
             </p>
-            <div className="overflow-x-auto">
+            {/* Mobile iOS Card List (no horizontal table clipping) */}
+            <div className="space-y-2 md:hidden">
+              {summary.comparisons.map((row) => (
+                <div key={row.floatId} className="ios-inset-group rounded-[16px] p-3 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-ios-cyan">#{row.floatId}</span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-ios-green/15 px-2 py-0.5 font-mono text-[10px] text-ios-green">
+                      <CheckCircle2 size={10} /> {row.agreementPct}%
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-slate-400">
+                    <span>
+                      {row.lat.toFixed(2)}°N, {row.lon.toFixed(2)}°E
+                    </span>
+                    <span>{row.atDepth}m</span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-1.5 rounded-[12px] bg-black/30 p-2 text-center font-mono text-[10px]">
+                    <div>
+                      <span className="block text-[8px] text-slate-400">MODEL</span>
+                      <span className="text-white">{row.modelValue}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[8px] text-slate-400">OBS</span>
+                      <span className="text-ios-orange">{row.observedValue}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[8px] text-slate-400">DELTA</span>
+                      <span className="text-slate-200">
+                        {row.difference > 0 ? `+${row.difference}` : row.difference}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => onSelectFloatInExplore(row.floatId)}
+                    className="mt-2 flex w-full items-center justify-center gap-1 rounded-full bg-ios-blue/25 py-1.5 text-[10px] font-semibold text-white hover:bg-ios-blue/40"
+                  >
+                    Inspect 3D <ArrowUpRight size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop / Tablet Full Data Table */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[640px] text-left text-[11px]">
                 <thead>
                   <tr className="border-b border-white/10 text-[9px] font-semibold uppercase tracking-wider text-slate-400">

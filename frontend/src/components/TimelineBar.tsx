@@ -49,19 +49,23 @@ export default function TimelineBar({
             {days[activeStepIndex] ?? 'Latest'}
           </span>
         </div>
-        <div className="relative">
+        <div className="relative px-2">
           <div className="mb-1 flex justify-between text-[9px]">
-            {days.map((day, index) => (
-              <button
-                key={`${day}-${index}`}
-                onClick={() => onSelectStep(index)}
-                className={
-                  index === activeStepIndex ? 'font-semibold text-white' : 'text-slate-500 hover:text-slate-300'
-                }
-              >
-                {day}
-              </button>
-            ))}
+            {days.map((day, index) => {
+              const shortDay = day.length === 10 && day[4] === '-' ? day.slice(5) : day;
+              return (
+                <button
+                  key={`${day}-${index}`}
+                  onClick={() => onSelectStep(index)}
+                  className={
+                    index === activeStepIndex ? 'font-semibold text-white' : 'text-slate-500 hover:text-slate-300'
+                  }
+                >
+                  <span className="sm:hidden">{shortDay}</span>
+                  <span className="hidden sm:inline">{day}</span>
+                </button>
+              );
+            })}
           </div>
           <div ref={trackRef} onClick={handleClick} className="relative h-2 cursor-pointer rounded-full bg-white/12">
             <div

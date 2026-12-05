@@ -262,11 +262,11 @@ export function ProbeReadoutPill({
   if (!probedPoint && !measureSummary) return null;
 
   return (
-    <div className="ios-pill pointer-events-auto absolute bottom-12 left-0 flex max-w-full items-center gap-2.5 rounded-full px-3.5 py-1.5 font-mono text-[10px] text-ios-cyan">
+    <div className="ios-pill pointer-events-auto absolute left-0 top-[34px] flex max-w-[calc(100%-58px)] items-center gap-2 rounded-full px-3 py-1 font-mono text-[10px] text-ios-cyan sm:bottom-12 sm:top-auto sm:max-w-full sm:gap-2.5 sm:px-3.5 sm:py-1.5">
       {measureSummary ? (
         <span className="truncate">
           {measureSummary.pointsCount === 1
-            ? 'Measure: tap 2nd point in 3D ocean…'
+            ? 'Measure: tap 2nd point…'
             : `Distance: ${measureSummary.distanceKm.toFixed(1)} km · ΔDepth: ${measureSummary.depthDeltaM.toFixed(0)} m`}
         </span>
       ) : probedPoint ? (
@@ -277,7 +277,11 @@ export function ProbeReadoutPill({
           </strong>
         </span>
       ) : null}
-      <button onClick={onClear} aria-label="Clear probe" className="text-slate-400 hover:text-white">
+      <button
+        onClick={onClear}
+        aria-label="Clear probe"
+        className="shrink-0 p-0.5 text-slate-300 hover:text-white"
+      >
         <X size={12} />
       </button>
     </div>

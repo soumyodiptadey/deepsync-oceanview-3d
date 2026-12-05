@@ -3,10 +3,10 @@ import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { Html, Line, OrbitControls, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-  INDIAN_OCEAN_COASTLINES,
-  indianOceanBathymetryM,
-  isLandmass,
-  landElevationUnits
+  REGION_LANDMARKS,
+  REGION_OPTICS,
+  createRegionSampler,
+  type RegionSampler
 } from '../data/coastlines';
 import type {
   ArgoFloat,
@@ -15,9 +15,11 @@ import type {
   ColorPaletteId,
   CurrentVector,
   GliderTrack,
+  GraphicsQuality,
   GridPoint,
   LayerToggles,
   ModelSubset,
+  StudyRegionId,
   ViewerTool
 } from '../types';
 
@@ -25,6 +27,75 @@ const BOX_WIDTH = 10;
 const BOX_DEPTH_XZ = 7;
 const BOX_HEIGHT = 4.5;
 const MAX_DEPTH_M = 2000;
+const BASE_FLOOR_Y = -BOX_HEIGHT / 2 - 0.16;
+
+interface QualityProfile {
+  dpr: number | [number, number];
+  antialias: boolean;
+  terrainSegX: number;
+  terrainSegZ: number;
+  waveSegX: number;
+  waveSegZ: number;
+  envW: number;
+  envH: number;
+  heatW: number;
+  heatH: number;
+  wallSegs: number;
+  particles: number;
+  sparkles: number;
+  highDetail: number;
+}
+
+const QUALITY_PROFILES: Record<GraphicsQuality, QualityProfile> = {
+  eco: {
+    dpr: 1,
+    antialias: false,
+    terrainSegX: 68,
+    terrainSegZ: 52,
+    waveSegX: 56,
+    waveSegZ: 42,
+    envW: 80,
+    envH: 60,
+    heatW: 52,
+    heatH: 40,
+    wallSegs: 32,
+    particles: 90,
+    sparkles: 28,
+    highDetail: 0
+  },
+  balanced: {
+    dpr: [1, 1.35],
+    antialias: true,
+    terrainSegX: 96,
+    terrainSegZ: 72,
+    waveSegX: 84,
+    waveSegZ: 62,
+    envW: 112,
+    envH: 84,
+    heatW: 70,
+    heatH: 52,
+    wallSegs: 44,
+    particles: 150,
+    sparkles: 56,
+    highDetail: 1
+  },
+  ultra: {
+    dpr: [1, 1.75],
+    antialias: true,
+    terrainSegX: 128,
+    terrainSegZ: 96,
+    waveSegX: 112,
+    waveSegZ: 84,
+    envW: 136,
+    envH: 102,
+    heatW: 88,
+    heatH: 66,
+    wallSegs: 56,
+    particles: 220,
+    sparkles: 88,
+    highDetail: 1
+  }
+};
 
 function latLonToXZ(lat: number, lon: number, bbox: BoundingBox): [number, number] {
   const x = ((lon - bbox.west) / Math.max(0.1, bbox.east - bbox.west) - 0.5) * BOX_WIDTH;
@@ -81,15 +152,15 @@ const skyFragmentShader = /* glsl */ `
   void main() {
     vec3 dir = normalize(vWorldPos);
     float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 abyss = vec3(0.012, 0.035, 0.075);
-    vec3 horizon = vec3(0.045, 0.145, 0.255);
-    vec3 zenith = vec3(0.02, 0.065, 0.135);
+    vec3 abyss = vec3(0.012, 0.036, 0.078);
+    vec3 horizon = vec3(0.052, 0.165, 0.285);
+    vec3 zenith = vec3(0.018, 0.068, 0.145);
     vec3 col = mix(abyss, horizon, smoothstep(0.32, 0.52, h));
     col = mix(col, zenith, smoothstep(0.52, 0.92, h));
-    // Soft sun halo in upper-right sky
-    vec3 sunDir = normalize(vec3(0.52, 0.42, -0.45));
-    float sun = pow(max(dot(dir, sunDir), 0.0), 28.0);
-    col += vec3(0.35, 0.55, 0.72) * sun * 0.42;
+    vec3 sunDir = normalize(vec3(0.52, 0.44, -0.46));
+    float sun = pow(max(dot(dir, sunDir), 0.0), 32.0);
+    float corona = pow(max(dot(dir, sunDir), 0.0), 6.0);
+    col += vec3(0.45, 0.68, 0.85) * sun * 0.48 + vec3(0.12, 0.28, 0.46) * corona * 0.18;
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -97,7 +168,7 @@ const skyFragmentShader = /* glsl */ `
 function OceanSkyDome() {
   return (
     <mesh>
-      <sphereGeometry args={[42, 32, 24]} />
+      <sphereGeometry args={[42, 24, 18]} />
       <shaderMaterial
         vertexShader={skyVertexShader}
         fragmentShader={skyFragmentShader}
@@ -109,10 +180,11 @@ function OceanSkyDome() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Real Sunlit Ocean Surface Shader (Depth-tinted, SSS, Waves, Surf Foam)
+// 2. Real Sunlit Ocean Surface Shader (Regional Optics, Gerstner Swell, Surf)
 // ---------------------------------------------------------------------------
 const oceanSurfaceVertexShader = /* glsl */ `
   uniform float uTime;
+  uniform float uWaveAmp;
   varying vec3 vWorldPos;
   varying vec3 vNormal;
   varying vec2 vUv;
@@ -122,21 +194,21 @@ const oceanSurfaceVertexShader = /* glsl */ `
     vUv = uv;
     vec3 pos = position;
 
-    // Multi-directional Gerstner-like ocean swell synthesis
-    float w1 = sin(pos.x * 1.35 + pos.y * 0.45 + uTime * 1.15) * 0.042;
-    float w2 = cos(pos.x * 2.4 - pos.y * 1.9 + uTime * 1.65) * 0.022;
-    float w3 = sin(pos.x * 4.8 + pos.y * 3.7 - uTime * 2.35) * 0.009;
-    float w4 = cos(pos.x * 7.6 - pos.y * 6.2 + uTime * 2.95) * 0.004;
+    float amp = uWaveAmp;
+    float w1 = sin(pos.x * 1.35 + pos.y * 0.45 + uTime * 1.15) * 0.042 * amp;
+    float w2 = cos(pos.x * 2.45 - pos.y * 1.85 + uTime * 1.65) * 0.022 * amp;
+    float w3 = sin(pos.x * 4.8 + pos.y * 3.7 - uTime * 2.35) * 0.009 * amp;
+    float w4 = cos(pos.x * 7.6 - pos.y * 6.2 + uTime * 2.95) * 0.004 * amp;
     float h = w1 + w2 + w3 + w4;
     pos.z += h;
     vWaveHeight = h;
 
-    float dx = cos(pos.x * 1.35 + pos.y * 0.45 + uTime * 1.15) * 1.35 * 0.042
-             - sin(pos.x * 2.4 - pos.y * 1.9 + uTime * 1.65) * 2.4 * 0.022
-             + cos(pos.x * 4.8 + pos.y * 3.7 - uTime * 2.35) * 4.8 * 0.009;
-    float dy = cos(pos.x * 1.35 + pos.y * 0.45 + uTime * 1.15) * 0.45 * 0.042
-             + sin(pos.x * 2.4 - pos.y * 1.9 + uTime * 1.65) * 1.9 * 0.022
-             + cos(pos.x * 4.8 + pos.y * 3.7 - uTime * 2.35) * 3.7 * 0.009;
+    float dx = cos(pos.x * 1.35 + pos.y * 0.45 + uTime * 1.15) * 1.35 * 0.042 * amp
+             - sin(pos.x * 2.45 - pos.y * 1.85 + uTime * 1.65) * 2.45 * 0.022 * amp
+             + cos(pos.x * 4.8 + pos.y * 3.7 - uTime * 2.35) * 4.8 * 0.009 * amp;
+    float dy = cos(pos.x * 1.35 + pos.y * 0.45 + uTime * 1.15) * 0.45 * 0.042 * amp
+             + sin(pos.x * 2.45 - pos.y * 1.85 + uTime * 1.65) * 1.85 * 0.022 * amp
+             + cos(pos.x * 4.8 + pos.y * 3.7 - uTime * 2.35) * 3.7 * 0.009 * amp;
     vec3 localNormal = normalize(vec3(-dx, -dy, 1.0));
 
     vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
@@ -148,13 +220,17 @@ const oceanSurfaceVertexShader = /* glsl */ `
 
 const oceanSurfaceFragmentShader = /* glsl */ `
   uniform float uTime;
-  uniform sampler2D uEnvTex; // R = landMask (0..1), G = normalized depth (0 shallow .. 1 abyss), B = coastProximity
+  uniform float uHighDetail;
+  uniform vec3 uDeepColor;
+  uniform vec3 uMidColor;
+  uniform vec3 uShallowColor;
+  uniform vec3 uSssColor;
+  uniform sampler2D uEnvTex; // R = landMask, G = normDepth, B = coastProximity, A = reef/plume
   varying vec3 vWorldPos;
   varying vec3 vNormal;
   varying vec2 vUv;
   varying float vWaveHeight;
 
-  // Procedural hash & value noise for micro-ripples and breaking shoreline foam
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
@@ -175,95 +251,90 @@ const oceanSurfaceFragmentShader = /* glsl */ `
   void main() {
     vec4 env = texture2D(uEnvTex, vUv);
     float land = env.r;
-    float shallow = 1.0 - env.g; // 1 = shallow shelf, 0 = deep ocean
-    float coastNear = env.b;     // 1 right on coast, 0 offshore
+    float shallow = 1.0 - env.g;
+    float coastNear = env.b;
+    float reefOrPlume = env.a;
 
-    // Discard pixels firmly inside raised landmass so terrain emerges naturally
     if (land > 0.62) discard;
 
-    // Fine capillary wave normal perturbation for realistic water glitter
-    vec2 rippleUv = vWorldPos.xz * 2.8;
-    float r1 = vnoise(rippleUv + vec2(uTime * 0.42, -uTime * 0.31));
-    float r2 = vnoise(rippleUv * 2.3 - vec2(uTime * 0.55, uTime * 0.48));
-    vec3 rippleN = normalize(vec3((r1 - 0.5) * 0.24, 1.0, (r2 - 0.5) * 0.24));
-    vec3 normal = normalize(mix(vNormal, rippleN, 0.38));
+    vec3 normal = vNormal;
+    if (uHighDetail > 0.5) {
+      vec2 rippleUv = vWorldPos.xz * 2.9;
+      float r1 = vnoise(rippleUv + vec2(uTime * 0.42, -uTime * 0.31));
+      float r2 = vnoise(rippleUv * 2.25 - vec2(uTime * 0.55, uTime * 0.48));
+      vec3 rippleN = normalize(vec3((r1 - 0.5) * 0.25, 1.0, (r2 - 0.5) * 0.25));
+      normal = normalize(mix(vNormal, rippleN, 0.4));
+    }
 
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float ndotv = max(dot(viewDir, normal), 0.0);
-    float fresnel = pow(1.0 - ndotv, 3.4);
+    float fresnel = pow(1.0 - ndotv, 3.3);
 
-    // Real Indian Ocean water absorption: shallow turquoise lagoon -> deep pelagic sapphire
-    vec3 deepPelagic = vec3(0.025, 0.17, 0.35);
-    vec3 midOcean = vec3(0.045, 0.31, 0.52);
-    vec3 shallowTurquoise = vec3(0.08, 0.58, 0.68);
-    vec3 waterBase = mix(deepPelagic, midOcean, smoothstep(0.0, 0.55, shallow));
-    waterBase = mix(waterBase, shallowTurquoise, smoothstep(0.45, 0.96, shallow));
+    vec3 waterBase = mix(uDeepColor, uMidColor, smoothstep(0.0, 0.55, shallow));
+    waterBase = mix(waterBase, uShallowColor, smoothstep(0.45, 0.96, shallow));
+    waterBase = mix(waterBase, uShallowColor * vec3(0.95, 1.12, 1.06), reefOrPlume * 0.45);
 
-    // Subsurface scattering through wave crests when backlit by the sun
     vec3 sunDir = normalize(vec3(0.55, 0.62, -0.45));
     float sss = pow(max(0.0, dot(viewDir, -sunDir + normal * 0.5)), 3.0) * (0.4 + 0.6 * shallow);
     float crest = smoothstep(0.015, 0.06, vWaveHeight);
-    vec3 sssColor = vec3(0.08, 0.72, 0.78);
-    waterBase += sssColor * (sss * 0.38 + crest * 0.16);
+    waterBase += uSssColor * (sss * 0.36 + crest * 0.16);
 
-    // Sky reflection + crisp solar glitter path
-    vec3 skyReflect = vec3(0.24, 0.54, 0.78);
+    vec3 skyReflect = vec3(0.24, 0.55, 0.8);
     vec3 col = mix(waterBase, skyReflect, fresnel * 0.72);
 
     vec3 halfVec = normalize(sunDir + viewDir);
-    float specSharp = pow(max(dot(normal, halfVec), 0.0), 180.0);
+    float specSharp = pow(max(dot(normal, halfVec), 0.0), 190.0);
     float specBroad = pow(max(dot(normal, halfVec), 0.0), 22.0);
-    col += vec3(1.0, 0.97, 0.9) * specSharp * 1.15;
+    col += vec3(1.0, 0.97, 0.9) * specSharp * 1.18;
     col += vec3(0.55, 0.78, 0.95) * specBroad * 0.18;
 
-    // Animated shoreline breaking surf & subtle wave whitecaps
-    float foamNoise = vnoise(vWorldPos.xz * 4.5 + vec2(uTime * 0.35, uTime * 0.25));
-    float shoreWaves = sin(coastNear * 26.0 - uTime * 2.4) * 0.5 + 0.5;
-    float shoreFoam = smoothstep(0.28, 0.62, coastNear) * smoothstep(0.32, 0.75, foamNoise * 0.7 + shoreWaves * 0.45);
-    float crestFoam = smoothstep(0.048, 0.072, vWaveHeight) * smoothstep(0.45, 0.8, foamNoise);
+    float foamNoise = vnoise(vWorldPos.xz * 4.4 + vec2(uTime * 0.34, uTime * 0.24));
+    float shoreWaves = sin(coastNear * 25.0 - uTime * 2.4) * 0.5 + 0.5;
+    float shoreFoam = smoothstep(0.28, 0.64, coastNear) * smoothstep(0.32, 0.76, foamNoise * 0.68 + shoreWaves * 0.46);
+    float crestFoam = smoothstep(0.048, 0.075, vWaveHeight) * smoothstep(0.45, 0.8, foamNoise);
     float foam = clamp(shoreFoam * 0.85 + crestFoam * 0.55, 0.0, 1.0);
-    col = mix(col, vec3(0.86, 0.95, 0.99), foam * 0.85);
+    col = mix(col, vec3(0.88, 0.96, 0.99), foam * 0.84);
 
-    // Keep open water semi-transparent so underwater bathymetry, floats, and heatmap remain clearly visible
-    float alpha = mix(0.42, 0.78, fresnel) + foam * 0.35 + specSharp * 0.3;
-    alpha = mix(alpha, 0.72, smoothstep(0.65, 0.98, shallow) * 0.35);
-    gl_FragColor = vec4(col, clamp(alpha, 0.34, 0.92));
+    float alpha = mix(0.4, 0.77, fresnel) + foam * 0.35 + specSharp * 0.28;
+    alpha = mix(alpha, 0.74, smoothstep(0.6, 0.98, shallow) * 0.32);
+    gl_FragColor = vec4(col, clamp(alpha, 0.32, 0.92));
   }
 `;
 
-function AnimatedOceanSurface({ bbox }: { bbox: BoundingBox }) {
+function AnimatedOceanSurface({
+  bbox,
+  sampler,
+  quality
+}: {
+  bbox: BoundingBox;
+  sampler: RegionSampler;
+  quality: QualityProfile;
+}) {
   const matRef = useRef<THREE.ShaderMaterial>(null);
+  const optics = REGION_OPTICS[sampler.regionId];
 
   const envTex = useMemo(() => {
-    const w = 112;
-    const h = 84;
+    const w = quality.envW;
+    const h = quality.envH;
     const data = new Uint8Array(w * h * 4);
     for (let j = 0; j < h; j++) {
       const lat = bbox.south + (j / (h - 1)) * (bbox.north - bbox.south);
       for (let i = 0; i < w; i++) {
         const lon = bbox.west + (i / (w - 1)) * (bbox.east - bbox.west);
-        const onLand = isLandmass(lat, lon);
-        const depthM = onLand ? 0 : indianOceanBathymetryM(lat, lon);
-
-        // Smooth shoreline feathering
-        let landVal = onLand ? 1.0 : 0.0;
-        if (!onLand) {
-          const step = 0.28;
-          let hits = 0;
-          if (isLandmass(lat + step, lon)) hits++;
-          if (isLandmass(lat - step, lon)) hits++;
-          if (isLandmass(lat, lon + step)) hits++;
-          if (isLandmass(lat, lon - step)) hits++;
-          landVal = hits * 0.14;
+        const geo = sampler.sample(lat, lon);
+        let landVal = geo.isLand ? 1.0 : 0.0;
+        if (!geo.isLand && geo.coastDistDeg < 0.32) {
+          landVal = (1 - geo.coastDistDeg / 0.32) * 0.55;
         }
-        const normDepth = Math.min(1, Math.max(0, depthM / 1800));
-        const coastNear = onLand ? 1.0 : Math.max(0, 1.0 - depthM / 340);
+        const normDepth = Math.min(1, Math.max(0, geo.depthM / 1800));
+        const coastNear = geo.isLand ? 1.0 : Math.max(0, 1.0 - geo.depthM / 320);
+        const reefOrPlume = geo.isLand ? 0 : Math.min(1, Math.max(geo.reefGlow, geo.sedimentPlume));
 
         const idx = (j * w + i) * 4;
         data[idx] = Math.round(landVal * 255);
         data[idx + 1] = Math.round(normDepth * 255);
         data[idx + 2] = Math.round(coastNear * 255);
-        data[idx + 3] = 255;
+        data[idx + 3] = Math.round(reefOrPlume * 255);
       }
     }
     const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
@@ -271,16 +342,22 @@ function AnimatedOceanSurface({ bbox }: { bbox: BoundingBox }) {
     tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
     return tex;
-  }, [bbox]);
+  }, [bbox, sampler, quality.envW, quality.envH]);
 
   useEffect(() => () => envTex.dispose(), [envTex]);
 
   const uniforms = useMemo(
     () => ({
       uTime: { value: 0 },
-      uEnvTex: { value: envTex }
+      uEnvTex: { value: envTex },
+      uWaveAmp: { value: optics.waveAmplitude },
+      uHighDetail: { value: quality.highDetail },
+      uDeepColor: { value: new THREE.Vector3(...optics.deepWater) },
+      uMidColor: { value: new THREE.Vector3(...optics.midWater) },
+      uShallowColor: { value: new THREE.Vector3(...optics.shallowWater) },
+      uSssColor: { value: new THREE.Vector3(...optics.sssColor) }
     }),
-    [envTex]
+    [envTex, optics, quality.highDetail]
   );
 
   useFrame(({ clock }) => {
@@ -291,7 +368,7 @@ function AnimatedOceanSurface({ bbox }: { bbox: BoundingBox }) {
 
   return (
     <mesh position={[0, BOX_HEIGHT / 2, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[BOX_WIDTH, BOX_DEPTH_XZ, 96, 72]} />
+      <planeGeometry args={[BOX_WIDTH, BOX_DEPTH_XZ, quality.waveSegX, quality.waveSegZ]} />
       <shaderMaterial
         ref={matRef}
         vertexShader={oceanSurfaceVertexShader}
@@ -306,7 +383,7 @@ function AnimatedOceanSurface({ bbox }: { bbox: BoundingBox }) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Unified Seamless Topographic Land + Sunlit Caustic Bathymetric Seafloor
+// 3. Multi-Biome Topographic Land + Bathymetric Contour & Caustic Seafloor
 // ---------------------------------------------------------------------------
 const terrainVertexShader = /* glsl */ `
   attribute vec3 color;
@@ -326,6 +403,7 @@ const terrainVertexShader = /* glsl */ `
 const terrainFragmentShader = /* glsl */ `
   uniform float uTime;
   uniform float uSeaLevelY;
+  uniform float uHighDetail;
   varying vec3 vColor;
   varying vec3 vNormal;
   varying vec3 vWorldPos;
@@ -338,78 +416,135 @@ const terrainFragmentShader = /* glsl */ `
 
   void main() {
     vec3 normal = normalize(vNormal);
-    vec3 sunDir = normalize(vec3(0.55, 0.72, -0.4));
+    vec3 sunDir = normalize(vec3(0.56, 0.72, -0.4));
     float diff = max(dot(normal, sunDir), 0.0);
+    float rim = pow(1.0 - max(dot(normal, normalize(cameraPosition - vWorldPos)), 0.0), 2.5);
     float ambient = 0.42;
 
-    vec3 lit = vColor * (ambient + diff * 0.78);
-
-    // Underwater sunlight caustics on shallow continental shelves
+    vec3 baseCol = vColor;
     float depthUnits = uSeaLevelY - vWorldPos.y;
-    if (depthUnits > 0.01 && depthUnits < 1.35) {
-      float shelfMask = 1.0 - smoothstep(0.08, 1.35, depthUnits);
-      float c = causticPattern(vWorldPos.xz * 1.8, uTime);
-      lit += vec3(0.22, 0.68, 0.82) * c * shelfMask * 0.34;
+
+    // Micro rock/sand relief grain + subtle bathymetric isoline strata
+    if (uHighDetail > 0.5) {
+      float grain = sin(vWorldPos.x * 22.0 + vWorldPos.z * 19.0) * cos(vWorldPos.z * 26.0 - vWorldPos.x * 17.0);
+      baseCol *= 1.0 + grain * 0.035;
+      if (depthUnits > 0.12) {
+        float contour = abs(fract(depthUnits * 3.4) - 0.5);
+        float lineMask = 1.0 - smoothstep(0.0, 0.06, contour);
+        baseCol = mix(baseCol, baseCol * 1.28 + vec3(0.02, 0.08, 0.14), lineMask * 0.32);
+      }
     }
 
-    // Subtle deep-water attenuation on abyssal seafloor
+    vec3 lit = baseCol * (ambient + diff * 0.78) + vec3(0.08, 0.16, 0.24) * rim * 0.25;
+
+    // Underwater sunlight caustics on shallow shelves and coral atolls
+    if (depthUnits > 0.01 && depthUnits < 1.45) {
+      float shelfMask = 1.0 - smoothstep(0.06, 1.45, depthUnits);
+      float c = causticPattern(vWorldPos.xz * 1.85, uTime);
+      lit += vec3(0.24, 0.74, 0.86) * c * shelfMask * 0.36;
+    }
+
+    // Beer-Lambert deep ocean attenuation on abyssal trenches & plains
     if (depthUnits > 0.0) {
       float abyssFade = smoothstep(0.0, 4.5, depthUnits);
-      lit = mix(lit, vec3(0.02, 0.09, 0.18), abyssFade * 0.38);
+      lit = mix(lit, vec3(0.015, 0.075, 0.165), abyssFade * 0.38);
     }
 
     gl_FragColor = vec4(lit, 1.0);
   }
 `;
 
-function EarthBathymetryTerrain({ bbox }: { bbox: BoundingBox }) {
+function EarthBathymetryTerrain({
+  bbox,
+  sampler,
+  quality
+}: {
+  bbox: BoundingBox;
+  sampler: RegionSampler;
+  quality: QualityProfile;
+}) {
   const matRef = useRef<THREE.ShaderMaterial>(null);
 
   const geometry = useMemo(() => {
-    const segX = 112;
-    const segZ = 84;
-    const geo = new THREE.PlaneGeometry(BOX_WIDTH, BOX_DEPTH_XZ, segX, segZ);
+    const geo = new THREE.PlaneGeometry(BOX_WIDTH, BOX_DEPTH_XZ, quality.terrainSegX, quality.terrainSegZ);
     geo.rotateX(-Math.PI / 2);
 
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    const sandCol = new THREE.Color('#b6a178');
-    const coastalGreen = new THREE.Color('#28593a');
-    const plateauCol = new THREE.Color('#4d5a3f');
-    const ridgeCol = new THREE.Color('#6b665d');
+    // Biome palettes
+    const wetSandCol = new THREE.Color('#9e8e67');
+    const tropicalLowCol = new THREE.Color('#235d3b');
+    const tropicalPeakCol = new THREE.Color('#5a6757');
 
-    const shallowReef = new THREE.Color('#2b878c');
-    const shelfCol = new THREE.Color('#13536e');
-    const slopeCol = new THREE.Color('#0a2e4d');
-    const abyssCol = new THREE.Color('#041528');
+    const aridSandCol = new THREE.Color('#c8ae7d');
+    const aridRockCol = new THREE.Color('#8c6d4e');
+    const aridPeakCol = new THREE.Color('#5e4c3f');
+
+    const deltaSiltCol = new THREE.Color('#5a6d52');
+    const deltaMangroveCol = new THREE.Color('#275b3d');
+
+    const volcanicShoreCol = new THREE.Color('#474d50');
+    const volcanicForestCol = new THREE.Color('#215538');
+    const volcanicCraterCol = new THREE.Color('#68594f');
+
+    const coralSandCol = new THREE.Color('#e6dfc4');
+    const coralPalmCol = new THREE.Color('#2c764b');
+
+    // Bathymetric palettes
+    const coralReefCol = new THREE.Color('#30cbb8');
+    const shelfTealCol = new THREE.Color('#197c8a');
+    const slopeCol = new THREE.Color('#0c385a');
+    const abyssCol = new THREE.Color('#031224');
+    const plumeTintCol = new THREE.Color('#2b8b7d');
     const c = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const [lat, lon] = xzToLatLon(x, z, bbox);
+      const g = sampler.sample(lat, lon);
 
-      if (isLandmass(lat, lon)) {
-        const elev = landElevationUnits(lat, lon);
-        pos.setY(i, BOX_HEIGHT / 2 + elev);
-        if (elev < 0.055) {
-          c.copy(sandCol).lerp(coastalGreen, elev / 0.055);
-        } else if (elev < 0.2) {
-          c.copy(coastalGreen).lerp(plateauCol, (elev - 0.055) / 0.145);
+      if (g.isLand) {
+        pos.setY(i, BOX_HEIGHT / 2 + g.landElev);
+        if (g.biome === 'arid') {
+          if (g.landElev < 0.08) {
+            c.copy(aridSandCol).lerp(aridRockCol, g.landElev / 0.08);
+          } else {
+            c.copy(aridRockCol).lerp(aridPeakCol, Math.min(1, (g.landElev - 0.08) / 0.34));
+          }
+        } else if (g.biome === 'delta') {
+          c.copy(deltaSiltCol).lerp(deltaMangroveCol, Math.min(1, g.landElev / 0.14));
+        } else if (g.biome === 'volcanic') {
+          if (g.landElev < 0.06) {
+            c.copy(volcanicShoreCol).lerp(volcanicForestCol, g.landElev / 0.06);
+          } else {
+            c.copy(volcanicForestCol).lerp(volcanicCraterCol, Math.min(1, (g.landElev - 0.06) / 0.2));
+          }
+        } else if (g.biome === 'coral') {
+          c.copy(coralSandCol).lerp(coralPalmCol, Math.min(1, g.landElev / 0.055));
         } else {
-          c.copy(plateauCol).lerp(ridgeCol, Math.min(1, (elev - 0.2) / 0.22));
+          if (g.landElev < 0.05) {
+            c.copy(wetSandCol).lerp(tropicalLowCol, g.landElev / 0.05);
+          } else {
+            c.copy(tropicalLowCol).lerp(tropicalPeakCol, Math.min(1, (g.landElev - 0.05) / 0.34));
+          }
         }
       } else {
-        const depthM = indianOceanBathymetryM(lat, lon);
-        pos.setY(i, depthToY(depthM));
-        const t = Math.min(1, Math.max(0, depthM / 1950));
+        pos.setY(i, depthToY(g.depthM));
+        const t = Math.min(1, Math.max(0, g.depthM / 1950));
         if (t < 0.12) {
-          c.copy(shallowReef).lerp(shelfCol, t / 0.12);
+          c.copy(coralReefCol).lerp(shelfTealCol, t / 0.12);
         } else if (t < 0.42) {
-          c.copy(shelfCol).lerp(slopeCol, (t - 0.12) / 0.3);
+          c.copy(shelfTealCol).lerp(slopeCol, (t - 0.12) / 0.3);
         } else {
           c.copy(slopeCol).lerp(abyssCol, (t - 0.42) / 0.58);
+        }
+        if (g.reefGlow > 0.05) {
+          c.lerp(coralReefCol, g.reefGlow * 0.55);
+        }
+        if (g.sedimentPlume > 0.05) {
+          c.lerp(plumeTintCol, g.sedimentPlume * 0.45);
         }
       }
 
@@ -421,16 +556,17 @@ function EarthBathymetryTerrain({ bbox }: { bbox: BoundingBox }) {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     return geo;
-  }, [bbox]);
+  }, [bbox, sampler, quality.terrainSegX, quality.terrainSegZ]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   const uniforms = useMemo(
     () => ({
       uTime: { value: 0 },
-      uSeaLevelY: { value: BOX_HEIGHT / 2 }
+      uSeaLevelY: { value: BOX_HEIGHT / 2 },
+      uHighDetail: { value: quality.highDetail }
     }),
-    []
+    [quality.highDetail]
   );
 
   useFrame(({ clock }) => {
@@ -452,62 +588,67 @@ function EarthBathymetryTerrain({ bbox }: { bbox: BoundingBox }) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Translucent Water-Column Cutaway Diorama Walls (Sea Level -> Seafloor)
+// 4. Stratified Geological Bedrock Cutaway Skirt + Translucent Water Walls
 // ---------------------------------------------------------------------------
-const waterWallVertexShader = /* glsl */ `
-  varying float vDepthFrac;
-  void main() {
-    // uv.y: 1 = top (sea surface), 0 = bottom (seafloor)
-    vDepthFrac = 1.0 - uv.y;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
+function EarthCutawaySkirt({
+  bbox,
+  sampler,
+  wallSegs
+}: {
+  bbox: BoundingBox;
+  sampler: RegionSampler;
+  wallSegs: number;
+}) {
+  const { rockGeo, waterGeo } = useMemo(() => {
+    const rockPos: number[] = [];
+    const rockColors: number[] = [];
+    const rockIdx: number[] = [];
+    let rOff = 0;
 
-const waterWallFragmentShader = /* glsl */ `
-  varying float vDepthFrac;
-  void main() {
-    vec3 surfaceCol = vec3(0.08, 0.48, 0.72);
-    vec3 midCol = vec3(0.04, 0.24, 0.46);
-    vec3 deepCol = vec3(0.015, 0.08, 0.18);
-    vec3 col = mix(surfaceCol, midCol, smoothstep(0.0, 0.4, vDepthFrac));
-    col = mix(col, deepCol, smoothstep(0.4, 1.0, vDepthFrac));
-    float alpha = mix(0.24, 0.36, vDepthFrac);
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
+    const waterPos: number[] = [];
+    const waterUvs: number[] = [];
+    const waterIdx: number[] = [];
+    let wOff = 0;
 
-function WaterColumnWalls({ bbox }: { bbox: BoundingBox }) {
-  const geometry = useMemo(() => {
-    const segs = 48;
-    const positions: number[] = [];
-    const uvs: number[] = [];
-    const indices: number[] = [];
-    let vOffset = 0;
+    const crustTopCol = new THREE.Color('#24384f');
+    const crustBaseCol = new THREE.Color('#091320');
+    const landCrustCol = new THREE.Color('#4d493f');
 
-    const addWall = (ptsXZ: Array<[number, number]>) => {
+    const buildPerimeterEdge = (ptsXZ: Array<[number, number]>, flipWinding: boolean) => {
       for (let i = 0; i < ptsXZ.length; i++) {
         const [x, z] = ptsXZ[i];
         const [lat, lon] = xzToLatLon(x, z, bbox);
-        const topY = BOX_HEIGHT / 2;
-        const bottomY = isLandmass(lat, lon)
-          ? BOX_HEIGHT / 2
-          : depthToY(indianOceanBathymetryM(lat, lon));
-        const u = i / (ptsXZ.length - 1);
+        const g = sampler.sample(lat, lon);
+        const surfaceTopY = g.isLand ? BOX_HEIGHT / 2 + g.landElev : depthToY(g.depthM);
+        const topColor = g.isLand ? landCrustCol : crustTopCol;
 
-        positions.push(x, topY, z);
-        uvs.push(u, 1);
-        positions.push(x, bottomY, z);
-        uvs.push(u, 0);
+        rockPos.push(x, surfaceTopY, z, x, BASE_FLOOR_Y, z);
+        rockColors.push(topColor.r, topColor.g, topColor.b, crustBaseCol.r, crustBaseCol.g, crustBaseCol.b);
 
         if (i < ptsXZ.length - 1) {
-          const a = vOffset + i * 2;
+          const a = rOff + i * 2;
           const b = a + 1;
           const c = a + 2;
           const d = a + 3;
-          indices.push(a, b, c, c, b, d);
+          if (flipWinding) rockIdx.push(a, c, b, c, d, b);
+          else rockIdx.push(a, b, c, c, b, d);
+        }
+
+        const waterBottomY = g.isLand ? BOX_HEIGHT / 2 : depthToY(g.depthM);
+        const u = i / (ptsXZ.length - 1);
+        waterPos.push(x, BOX_HEIGHT / 2, z, x, waterBottomY, z);
+        waterUvs.push(u, 1, u, 0);
+
+        if (i < ptsXZ.length - 1) {
+          const a = wOff + i * 2;
+          const b = a + 1;
+          const c = a + 2;
+          const d = a + 3;
+          waterIdx.push(a, b, c, c, b, d);
         }
       }
-      vOffset += ptsXZ.length * 2;
+      rOff += ptsXZ.length * 2;
+      wOff += ptsXZ.length * 2;
     };
 
     const hx = BOX_WIDTH / 2;
@@ -516,8 +657,8 @@ function WaterColumnWalls({ bbox }: { bbox: BoundingBox }) {
     const back: Array<[number, number]> = [];
     const left: Array<[number, number]> = [];
     const right: Array<[number, number]> = [];
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs;
+    for (let i = 0; i <= wallSegs; i++) {
+      const t = i / wallSegs;
       const x = -hx + t * BOX_WIDTH;
       const z = -hz + t * BOX_DEPTH_XZ;
       front.push([x, hz]);
@@ -525,30 +666,71 @@ function WaterColumnWalls({ bbox }: { bbox: BoundingBox }) {
       left.push([-hx, z]);
       right.push([hx, z]);
     }
-    addWall(front);
-    addWall(back);
-    addWall(left);
-    addWall(right);
+    buildPerimeterEdge(front, false);
+    buildPerimeterEdge(back, true);
+    buildPerimeterEdge(left, true);
+    buildPerimeterEdge(right, false);
 
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    return geo;
-  }, [bbox]);
+    const rGeo = new THREE.BufferGeometry();
+    rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rockPos, 3));
+    rGeo.setAttribute('color', new THREE.Float32BufferAttribute(rockColors, 3));
+    rGeo.setIndex(rockIdx);
+    rGeo.computeVertexNormals();
 
-  useEffect(() => () => geometry.dispose(), [geometry]);
+    const wGeo = new THREE.BufferGeometry();
+    wGeo.setAttribute('position', new THREE.Float32BufferAttribute(waterPos, 3));
+    wGeo.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2));
+    wGeo.setIndex(waterIdx);
+
+    return { rockGeo: rGeo, waterGeo: wGeo };
+  }, [bbox, sampler, wallSegs]);
+
+  useEffect(
+    () => () => {
+      rockGeo.dispose();
+      waterGeo.dispose();
+    },
+    [rockGeo, waterGeo]
+  );
 
   return (
-    <mesh geometry={geometry}>
-      <shaderMaterial
-        vertexShader={waterWallVertexShader}
-        fragmentShader={waterWallFragmentShader}
-        transparent
-        depthWrite={false}
-        side={THREE.DoubleSide}
-      />
-    </mesh>
+    <group>
+      <mesh geometry={rockGeo}>
+        <meshStandardMaterial vertexColors roughness={0.92} metalness={0.05} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, BASE_FLOOR_Y, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[BOX_WIDTH, BOX_DEPTH_XZ]} />
+        <meshBasicMaterial color="#050d17" side={THREE.DoubleSide} />
+      </mesh>
+      <mesh geometry={waterGeo}>
+        <shaderMaterial
+          vertexShader={`
+            varying float vDepthFrac;
+            void main() {
+              vDepthFrac = 1.0 - uv.y;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `}
+          fragmentShader={`
+            varying float vDepthFrac;
+            void main() {
+              vec3 surfaceCol = vec3(0.08, 0.5, 0.74);
+              vec3 midCol = vec3(0.04, 0.24, 0.46);
+              vec3 deepCol = vec3(0.015, 0.08, 0.18);
+              vec3 col = mix(surfaceCol, midCol, smoothstep(0.0, 0.4, vDepthFrac));
+              col = mix(col, deepCol, smoothstep(0.4, 1.0, vDepthFrac));
+              float thermocline = exp(-pow((vDepthFrac - 0.22) / 0.08, 2.0)) * 0.08;
+              col += vec3(0.18, 0.65, 0.85) * thermocline;
+              float alpha = mix(0.24, 0.38, vDepthFrac);
+              gl_FragColor = vec4(col, alpha);
+            }
+          `}
+          transparent
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </group>
   );
 }
 
@@ -558,6 +740,8 @@ function WaterColumnWalls({ bbox }: { bbox: BoundingBox }) {
 function ContinuousHeatmapSlice({
   data,
   bbox,
+  sampler,
+  quality,
   opacity,
   palette,
   percentileClip,
@@ -567,6 +751,8 @@ function ContinuousHeatmapSlice({
 }: {
   data: ModelSubset;
   bbox: BoundingBox;
+  sampler: RegionSampler;
+  quality: QualityProfile;
   opacity: number;
   palette: ColorPaletteId;
   percentileClip: boolean;
@@ -601,8 +787,8 @@ function ContinuousHeatmapSlice({
       return sampleColor;
     };
 
-    const texW = 72;
-    const texH = 54;
+    const texW = quality.heatW;
+    const texH = quality.heatH;
     const pixels = new Uint8Array(texW * texH * 4);
     const maxRadius2 = 9.0;
 
@@ -611,7 +797,8 @@ function ContinuousHeatmapSlice({
       for (let i = 0; i < texW; i++) {
         const lon = bbox.west + (i / (texW - 1)) * (bbox.east - bbox.west);
         const idx = (j * texW + i) * 4;
-        if (isLandmass(lat, lon) || indianOceanBathymetryM(lat, lon) < displayedDepth - 40) {
+        const geo = sampler.sample(lat, lon);
+        if (geo.isLand || geo.depthM < displayedDepth - 40) {
           pixels[idx + 3] = 0;
           continue;
         }
@@ -665,7 +852,7 @@ function ContinuousHeatmapSlice({
     nextGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     return { texture: tex, pointGeo: nextGeo };
-  }, [data, bbox, palette, percentileClip, displayedDepth]);
+  }, [data, bbox, sampler, quality.heatW, quality.heatH, palette, percentileClip, displayedDepth]);
 
   useEffect(
     () => () => {
@@ -717,34 +904,108 @@ function ContinuousHeatmapSlice({
 }
 
 // ---------------------------------------------------------------------------
-// 6. Depth Axis + Marine Snow + Shoreline Highlights
+// 6. Coastline Rim + 3D Geographical Landmarks + Depth Axis
 // ---------------------------------------------------------------------------
-function CoastlineFoamRim({ bbox }: { bbox: BoundingBox }) {
+function CoastlineFoamRim({ bbox, sampler }: { bbox: BoundingBox; sampler: RegionSampler }) {
   const coastLines = useMemo(() => {
-    const surfaceY = BOX_HEIGHT / 2 + 0.018;
-    return INDIAN_OCEAN_COASTLINES.map((poly) => {
-      const pts: Array<[number, number, number]> = poly.coords
-        .filter(
-          ([lat, lon]) =>
-            lat >= bbox.south - 1.5 && lat <= bbox.north + 1.5 && lon >= bbox.west - 1.5 && lon <= bbox.east + 1.5
-        )
-        .map(([lat, lon]) => {
-          const [x, z] = latLonToXZ(
-            Math.min(bbox.north, Math.max(bbox.south, lat)),
-            Math.min(bbox.east, Math.max(bbox.west, lon)),
-            bbox
-          );
-          return [x, surfaceY, z];
-        });
-      return { name: poly.name, pts };
-    }).filter((item) => item.pts.length >= 2);
-  }, [bbox]);
+    const surfaceY = BOX_HEIGHT / 2 + 0.02;
+    return sampler.activePolygons
+      .map((poly) => {
+        const pts: Array<[number, number, number]> = poly.coords
+          .filter(
+            ([lat, lon]) =>
+              lat >= bbox.south - 1.2 &&
+              lat <= bbox.north + 1.2 &&
+              lon >= bbox.west - 1.2 &&
+              lon <= bbox.east + 1.2
+          )
+          .map(([lat, lon]) => {
+            const [x, z] = latLonToXZ(
+              Math.min(bbox.north, Math.max(bbox.south, lat)),
+              Math.min(bbox.east, Math.max(bbox.west, lon)),
+              bbox
+            );
+            return [x, surfaceY, z];
+          });
+        return { name: poly.name, biome: poly.biome, pts };
+      })
+      .filter((item) => item.pts.length >= 2);
+  }, [bbox, sampler]);
 
   return (
     <group>
       {coastLines.map((line) => (
-        <Line key={line.name} points={line.pts} color="#bceeff" lineWidth={1.3} transparent opacity={0.55} />
+        <Line
+          key={line.name}
+          points={line.pts}
+          color={line.biome === 'coral' ? '#5eead4' : '#bceeff'}
+          lineWidth={line.biome === 'coral' ? 1.5 : 1.2}
+          transparent
+          opacity={line.biome === 'coral' ? 0.72 : 0.5}
+        />
       ))}
+    </group>
+  );
+}
+
+function GeoLandmarksLayer({
+  bbox,
+  sampler,
+  visible
+}: {
+  bbox: BoundingBox;
+  sampler: RegionSampler;
+  visible: boolean;
+}) {
+  if (!visible) return null;
+  const landmarks = (REGION_LANDMARKS[sampler.regionId] ?? []).filter(
+    (lm) => lm.lat >= bbox.south && lm.lat <= bbox.north && lm.lon >= bbox.west && lm.lon <= bbox.east
+  );
+
+  return (
+    <group>
+      {landmarks.map((lm) => {
+        const [x, z] = latLonToXZ(lm.lat, lm.lon, bbox);
+        const geo = sampler.sample(lm.lat, lm.lon);
+        const anchorY = geo.isLand ? BOX_HEIGHT / 2 + geo.landElev : depthToY(geo.depthM);
+        const labelY = Math.max(BOX_HEIGHT / 2 + 0.34, anchorY + 0.38);
+        const badgeCol =
+          lm.kind === 'trench' || lm.kind === 'canyon'
+            ? '#5AC8FA'
+            : lm.kind === 'atoll'
+              ? '#30D158'
+              : lm.kind === 'upwelling' || lm.kind === 'delta'
+                ? '#64D2FF'
+                : '#FFD60A';
+
+        return (
+          <group key={lm.name} position={[x, 0, z]}>
+            <Line
+              points={[
+                [0, anchorY, 0],
+                [0, labelY - 0.06, 0]
+              ]}
+              color={badgeCol}
+              lineWidth={1}
+              transparent
+              opacity={0.55}
+              dashed
+              dashSize={0.1}
+              gapSize={0.07}
+            />
+            <mesh position={[0, anchorY + 0.02, 0]}>
+              <sphereGeometry args={[0.045, 8, 8]} />
+              <meshBasicMaterial color={badgeCol} />
+            </mesh>
+            <Html distanceFactor={13} zIndexRange={[1, 6]} position={[0, labelY, 0]} style={{ pointerEvents: 'none' }}>
+              <div className="flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-[#071525]/85 px-2 py-0.5 text-[9px] font-medium text-white shadow-md">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: badgeCol }} />
+                <span>{lm.name}</span>
+              </div>
+            </Html>
+          </group>
+        );
+      })}
     </group>
   );
 }
@@ -835,7 +1096,7 @@ function ArgoMarker({
       />
 
       <mesh ref={ringRef} position={[0, BOX_HEIGHT / 2 + 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.07, 0.1, 24]} />
+        <ringGeometry args={[0.07, 0.1, 20]} />
         <meshBasicMaterial color={hullColor} transparent opacity={0.35} side={THREE.DoubleSide} />
       </mesh>
 
@@ -848,7 +1109,7 @@ function ArgoMarker({
         }}
       >
         <mesh>
-          <cylinderGeometry args={[0.055, 0.055, 0.24, 14]} />
+          <cylinderGeometry args={[0.055, 0.055, 0.24, 12]} />
           <meshStandardMaterial
             color={hullColor}
             emissive={hullColor}
@@ -858,18 +1119,18 @@ function ArgoMarker({
           />
         </mesh>
         <mesh position={[0, 0.12, 0]}>
-          <cylinderGeometry args={[0.08, 0.08, 0.02, 14]} />
+          <cylinderGeometry args={[0.08, 0.08, 0.02, 12]} />
           <meshStandardMaterial color="#e2e8f0" roughness={0.4} />
         </mesh>
         <mesh position={[0, 0.2, 0]}>
-          <cylinderGeometry args={[0.01, 0.014, 0.14, 8]} />
+          <cylinderGeometry args={[0.01, 0.014, 0.14, 6]} />
           <meshStandardMaterial color="#f8fafc" emissive="#5AC8FA" emissiveIntensity={0.4} />
         </mesh>
       </group>
 
       {selected && (
         <Html distanceFactor={10} zIndexRange={[1, 8]} position={[0.16, y + 0.22, 0]}>
-          <div className="whitespace-nowrap rounded-full border border-white/25 bg-black/80 px-2 py-0.5 font-mono text-[10px] text-ios-cyan backdrop-blur-md">
+          <div className="whitespace-nowrap rounded-full border border-white/25 bg-[#071525]/95 px-2 py-0.5 font-mono text-[10px] text-ios-cyan">
             #{float.id}
           </div>
         </Html>
@@ -924,7 +1185,7 @@ function GliderTracksLayer({
               }}
             >
               <mesh rotation={[Math.PI / 2, 0, 0]}>
-                <capsuleGeometry args={[0.042, 0.2, 6, 12]} />
+                <capsuleGeometry args={[0.042, 0.2, 5, 10]} />
                 <meshStandardMaterial
                   color="#30D158"
                   emissive="#10b981"
@@ -948,7 +1209,7 @@ function GliderTracksLayer({
                 zIndexRange={[1, 8]}
                 position={[head[0] + 0.16, head[1] + 0.16, head[2]]}
               >
-                <div className="whitespace-nowrap rounded-full border border-ios-green/45 bg-black/80 px-2 py-0.5 font-mono text-[10px] text-ios-green backdrop-blur-md">
+                <div className="whitespace-nowrap rounded-full border border-ios-green/45 bg-[#071525]/95 px-2 py-0.5 font-mono text-[10px] text-ios-green">
                   {glider.id}
                 </div>
               </Html>
@@ -961,18 +1222,19 @@ function GliderTracksLayer({
 }
 
 // ---------------------------------------------------------------------------
-// 9. Hydrodynamic Current Streamlines
+// 9. O(1) Grid-Indexed Hydrodynamic Current Streamlines (Mid-End Optimized)
 // ---------------------------------------------------------------------------
 function CurrentParticles({
   visible,
   vectors,
-  bbox
+  bbox,
+  count
 }: {
   visible: boolean;
   vectors: CurrentVector[];
   bbox: BoundingBox;
+  count: number;
 }) {
-  const count = 180;
   const ref = useRef<THREE.InstancedMesh>(null);
   const particles = useMemo(
     () =>
@@ -981,8 +1243,46 @@ function CurrentParticles({
         y: BOX_HEIGHT / 2 - 0.12 - (((i * 41) % 100) / 100) * BOX_HEIGHT * 0.52,
         z: (((i * 59) % 100) / 100) * BOX_DEPTH_XZ - BOX_DEPTH_XZ / 2
       })),
-    []
+    [count]
   );
+
+  // Precompute a 24x18 Float32Array velocity grid once per vector/bbox change so useFrame runs in O(1)
+  const velGrid = useMemo(() => {
+    const gw = 24;
+    const gh = 18;
+    const buf = new Float32Array(gw * gh * 3);
+    for (let j = 0; j < gh; j++) {
+      const z = (j / (gh - 1) - 0.5) * BOX_DEPTH_XZ;
+      for (let i = 0; i < gw; i++) {
+        const x = (i / (gw - 1) - 0.5) * BOX_WIDTH;
+        let u = 0.25;
+        let v = 0.1;
+        let speed = 0.27;
+        if (vectors.length > 0) {
+          const [lat, lon] = xzToLatLon(x, z, bbox);
+          let best = vectors[0];
+          let bestDist = Infinity;
+          for (let k = 0; k < vectors.length; k++) {
+            const vec = vectors[k];
+            const d = (vec.lat - lat) ** 2 + (vec.lon - lon) ** 2;
+            if (d < bestDist) {
+              bestDist = d;
+              best = vec;
+            }
+          }
+          u = best.u;
+          v = best.v;
+          speed = best.speed;
+        }
+        const idx = (j * gw + i) * 3;
+        buf[idx] = u;
+        buf[idx + 1] = v;
+        buf[idx + 2] = speed;
+      }
+    }
+    return { gw, gh, buf };
+  }, [vectors, bbox]);
+
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const color = useMemo(() => new THREE.Color(), []);
   const slowCol = useMemo(() => new THREE.Color('#38bdf8'), []);
@@ -991,26 +1291,17 @@ function CurrentParticles({
   useFrame((_, delta) => {
     if (!ref.current || !visible) return;
     const dt = Math.min(delta, 0.05);
-    particles.forEach((p, i) => {
-      let u = 0.25;
-      let v = 0.1;
-      let speed = 0.27;
-      if (vectors.length > 0) {
-        const [lat, lon] = xzToLatLon(p.x, p.z, bbox);
-        let best = vectors[0];
-        let bestDist = Infinity;
-        for (let j = 0; j < vectors.length; j++) {
-          const vec = vectors[j];
-          const d = (vec.lat - lat) ** 2 + (vec.lon - lon) ** 2;
-          if (d < bestDist) {
-            bestDist = d;
-            best = vec;
-          }
-        }
-        u = best.u;
-        v = best.v;
-        speed = best.speed;
-      }
+    const { gw, gh, buf } = velGrid;
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const gx = Math.min(gw - 1, Math.max(0, Math.round(((p.x / BOX_WIDTH) + 0.5) * (gw - 1))));
+      const gz = Math.min(gh - 1, Math.max(0, Math.round(((p.z / BOX_DEPTH_XZ) + 0.5) * (gh - 1))));
+      const idx = (gz * gw + gx) * 3;
+      const u = buf[idx];
+      const v = buf[idx + 1];
+      const speed = buf[idx + 2];
+
       p.x += u * dt * 0.95;
       p.z -= v * dt * 0.95;
       if (p.x > BOX_WIDTH / 2) p.x -= BOX_WIDTH;
@@ -1024,11 +1315,11 @@ function CurrentParticles({
       const stretch = 0.8 + Math.min(1.6, speed * 1.4);
       dummy.scale.set(1, stretch, 1);
       dummy.updateMatrix();
-      ref.current!.setMatrixAt(i, dummy.matrix);
+      ref.current.setMatrixAt(i, dummy.matrix);
 
       color.copy(slowCol).lerp(fastCol, Math.min(1, speed / 1.1));
-      ref.current!.setColorAt(i, color);
-    });
+      ref.current.setColorAt(i, color);
+    }
     ref.current.instanceMatrix.needsUpdate = true;
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
   });
@@ -1036,8 +1327,8 @@ function CurrentParticles({
   if (!visible) return null;
 
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, count]}>
-      <coneGeometry args={[0.022, 0.16, 6]} />
+    <instancedMesh key={count} ref={ref} args={[undefined, undefined, count]}>
+      <coneGeometry args={[0.022, 0.16, 5]} />
       <meshBasicMaterial transparent opacity={0.78} />
     </instancedMesh>
   );
@@ -1089,6 +1380,7 @@ function CameraRig({
 }
 
 interface OceanCanvasProps {
+  regionId: StudyRegionId;
   bbox: BoundingBox;
   floats: ArgoFloat[];
   gliders: GliderTrack[];
@@ -1107,6 +1399,8 @@ interface OceanCanvasProps {
   tool: ViewerTool;
   palette: ColorPaletteId;
   percentileClip: boolean;
+  quality: GraphicsQuality;
+  active: boolean;
   measurePoints: Array<[number, number, number]>;
   onAddMeasurePoint: (
     pt: [number, number, number],
@@ -1115,6 +1409,7 @@ interface OceanCanvasProps {
 }
 
 export default function OceanCanvas({
+  regionId,
   bbox,
   floats,
   gliders,
@@ -1133,9 +1428,14 @@ export default function OceanCanvas({
   tool,
   palette,
   percentileClip,
+  quality,
+  active,
   measurePoints,
   onAddMeasurePoint
 }: OceanCanvasProps) {
+  const q = QUALITY_PROFILES[quality];
+  const sampler = useMemo(() => createRegionSampler(bbox, regionId), [bbox, regionId]);
+
   const boxEdges = useMemo(() => {
     const box = new THREE.BoxGeometry(BOX_WIDTH, BOX_HEIGHT, BOX_DEPTH_XZ);
     const edges = new THREE.EdgesGeometry(box);
@@ -1167,7 +1467,12 @@ export default function OceanCanvas({
   };
 
   return (
-    <Canvas camera={{ position: CAMERA_POSITIONS['3d'], fov: 42 }} gl={{ antialias: true }} dpr={[1, 2]}>
+    <Canvas
+      frameloop={active ? 'always' : 'never'}
+      camera={{ position: CAMERA_POSITIONS['3d'], fov: 42 }}
+      gl={{ antialias: q.antialias, powerPreference: 'high-performance' }}
+      dpr={q.dpr}
+    >
       <fog attach="fog" args={['#06182c', 18, 44]} />
       <OceanSkyDome />
       <hemisphereLight args={['#9ee7ff', '#051a30', 0.78]} />
@@ -1175,24 +1480,28 @@ export default function OceanCanvas({
       <pointLight position={[-6, 4, 5]} intensity={0.55} color="#38bdf8" />
 
       <Sparkles
-        count={90}
+        count={q.sparkles}
         scale={[BOX_WIDTH * 0.94, BOX_HEIGHT * 0.88, BOX_DEPTH_XZ * 0.94]}
         size={0.8}
         speed={0.14}
-        opacity={0.18}
+        opacity={0.16}
         color="#bae6fd"
       />
 
-      {/* Unified topographic India/Sri Lanka + caustic-lit seafloor terrain */}
-      <EarthBathymetryTerrain bbox={bbox} />
-      <CoastlineFoamRim bbox={bbox} />
-      <WaterColumnWalls bbox={bbox} />
-      <AnimatedOceanSurface bbox={bbox} />
+      {/* Region-specific geological terrain, shoreline rim, cutaway skirt & sunlit waves */}
+      <EarthBathymetryTerrain bbox={bbox} sampler={sampler} quality={q} />
+      <CoastlineFoamRim bbox={bbox} sampler={sampler} />
+      <EarthCutawaySkirt bbox={bbox} sampler={sampler} wallSegs={q.wallSegs} />
+      <AnimatedOceanSurface bbox={bbox} sampler={sampler} quality={q} />
+
+      <GeoLandmarksLayer bbox={bbox} sampler={sampler} visible={layers.showLandmarks} />
 
       {layers.showModelField && gridData?.points.length ? (
         <ContinuousHeatmapSlice
           data={gridData}
           bbox={bbox}
+          sampler={sampler}
+          quality={q}
           opacity={modelOpacity}
           palette={palette}
           percentileClip={percentileClip}
@@ -1216,7 +1525,7 @@ export default function OceanCanvas({
         <group>
           {measurePoints.map((pt, i) => (
             <mesh key={i} position={pt}>
-              <sphereGeometry args={[0.1, 14, 14]} />
+              <sphereGeometry args={[0.1, 12, 12]} />
               <meshBasicMaterial color="#5AC8FA" />
             </mesh>
           ))}
@@ -1248,10 +1557,10 @@ export default function OceanCanvas({
         />
       )}
 
-      <CurrentParticles visible={layers.showCurrents} vectors={vectors} bbox={bbox} />
+      <CurrentParticles visible={layers.showCurrents} vectors={vectors} bbox={bbox} count={q.particles} />
 
       <lineSegments geometry={boxEdges}>
-        <lineBasicMaterial color="#38bdf8" transparent opacity={0.28} />
+        <lineBasicMaterial color="#38bdf8" transparent opacity={0.26} />
       </lineSegments>
 
       <CameraRig resetToken={resetToken} tool={tool} cameraPreset={cameraPreset} />

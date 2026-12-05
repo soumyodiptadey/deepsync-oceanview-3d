@@ -1,6 +1,14 @@
 import React from 'react';
 import { Compass, Hand, LocateFixed, MousePointer2, Ruler, X } from 'lucide-react';
-import type { BoundingBox, CameraPreset, ColorPaletteId, LayerToggles, VariableDef, ViewerTool } from '../types';
+import { REGION_PRESETS } from '../data/mockData';
+import type {
+  CameraPreset,
+  ColorPaletteId,
+  LayerToggles,
+  StudyRegionId,
+  VariableDef,
+  ViewerTool
+} from '../types';
 
 export function DepthLegend({
   variable,
@@ -105,6 +113,11 @@ export function MapSymbolsLegend({ layers }: { layers: LayerToggles }) {
       label: 'Glider track',
       active: layers.showGliderTracks,
       symbol: <span className="h-0.5 w-3.5 rounded-full bg-ios-green" />
+    },
+    {
+      label: 'Ridge / Atoll pin',
+      active: layers.showLandmarks,
+      symbol: <span className="h-2.5 w-2.5 rounded-full bg-ios-yellow ring-2 ring-ios-yellow/25" />
     }
   ];
 
@@ -233,32 +246,56 @@ export function ProbeReadoutPill({
   );
 }
 
-export function RegionLabels({ bbox }: { bbox: BoundingBox }) {
-  const showIndia = bbox.north >= 14 && bbox.west <= 82 && bbox.east >= 72;
-  const showArabian = bbox.west <= 72 && bbox.north >= 10;
-  const showBay = bbox.east >= 82 && bbox.north >= 10;
-  const showLanka = bbox.south <= 9 && bbox.north >= 6 && bbox.west <= 82 && bbox.east >= 79;
+export function QuickRegionBar({
+  regionId,
+  bbox,
+  onSelectRegion
+}: {
+  regionId: StudyRegionId;
+  bbox: { north: number; south: number; east: number; west: number };
+  onSelectRegion: (id: StudyRegionId) => void;
+}) {
+  const activePreset = REGION_PRESETS.find((r) => r.id === regionId);
 
   return (
-    <div className="pointer-events-none absolute inset-0 hidden sm:block">
-      {showIndia && (
-        <span className="absolute left-[49%] top-[16%] text-[10px] font-semibold tracking-widest text-white/45">
-          INDIA
+    <>
+      {/* Mobile compact active region badge */}
+      <div className="ios-pill absolute left-3 top-3 flex items-center gap-1.5 rounded-full px-2.5 py-1 sm:hidden">
+        <span className="h-2 w-2 rounded-full bg-ios-cyan shadow-[0_0_8px_#5AC8FA]" />
+        <span className="text-[10px] font-semibold text-white">
+          {activePreset?.shortName ?? 'Custom Basin'}
         </span>
-      )}
-      {showArabian && (
-        <span className="absolute left-[31%] top-[33%] text-[9px] tracking-wider text-sky-200/35">
-          ARABIAN SEA
+        <span className="font-mono text-[9px] text-slate-400">
+          {bbox.south}°–{bbox.north}°
         </span>
-      )}
-      {showBay && (
-        <span className="absolute left-[62%] top-[31%] text-[9px] tracking-wider text-sky-200/35">
-          BAY OF BENGAL
-        </span>
-      )}
-      {showLanka && (
-        <span className="absolute left-[51%] top-[47%] text-[9px] text-white/30">SRI LANKA</span>
-      )}
-    </div>
+      </div>
+
+      {/* Tablet / Desktop 4-Region Liquid Glass Segmented Capsule */}
+      <div
+        role="tablist"
+        aria-label="Quick study region switcher"
+        className="ios-pill absolute left-3.5 top-3.5 hidden items-center gap-0.5 rounded-full p-1 sm:flex"
+      >
+        {REGION_PRESETS.map((preset) => {
+          const active = preset.id === regionId;
+          return (
+            <button
+              key={preset.id}
+              role="tab"
+              aria-selected={active}
+              title={preset.label}
+              onClick={() => onSelectRegion(preset.id)}
+              className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold transition-all ${
+                active
+                  ? 'bg-ios-blue text-white shadow-[0_3px_12px_rgba(10,132,255,0.45)]'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {preset.shortName}
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }

@@ -7,6 +7,7 @@ import {
   Eye,
   Gauge,
   Layers3,
+  MapPin,
   Pause,
   Play,
   RotateCcw,
@@ -120,7 +121,8 @@ export default function LeftSidebar(props: LeftSidebarProps) {
     ['showModelField', 'Data heatmap', <Sparkles size={13} />],
     ['showArgoObservations', 'Argo observations', <Anchor size={13} />],
     ['showCurrents', 'Current particles', <Activity size={13} />],
-    ['showGliderTracks', 'Glider tracks', <Waves size={13} />]
+    ['showGliderTracks', 'Glider tracks', <Waves size={13} />],
+    ['showLandmarks', 'Geo ridges & trenches', <MapPin size={13} />]
   ];
 
   return (
@@ -143,29 +145,53 @@ export default function LeftSidebar(props: LeftSidebarProps) {
       </div>
 
       <div className="space-y-2">
-        <section className="ios-inset-group rounded-[16px] p-2.5">
+        <section className="ios-inset-group rounded-[18px] p-2.5">
           <div className="flex items-center justify-between">
-            <SectionHeader icon={<Compass size={12} />}>Study Region</SectionHeader>
+            <SectionHeader icon={<Compass size={12} />}>Study Regions (4)</SectionHeader>
             <button
               onClick={() => setShowCustomBbox((s) => !s)}
-              className="mb-1 text-[10px] font-medium text-ios-blue hover:text-ios-cyan"
+              className="mb-1 rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] font-medium text-ios-cyan hover:bg-white/15"
             >
-              {showCustomBbox ? 'Presets' : 'Custom'}
+              {showCustomBbox ? 'Presets' : 'Custom BBox'}
             </button>
           </div>
           {!showCustomBbox ? (
-            <select
-              aria-label="Study region"
-              value={regionId}
-              onChange={(e) => onRegionPresetChange(e.target.value)}
-              className="w-full rounded-[11px] border border-white/10 bg-black/35 px-2.5 py-1.5 text-[11px] font-medium text-white outline-none hover:border-white/20"
-            >
-              {REGION_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id} className="bg-[#081526]">
-                  {preset.label}
-                </option>
-              ))}
-            </select>
+            <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Study region">
+              {REGION_PRESETS.map((preset) => {
+                const selected = preset.id === regionId;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => onRegionPresetChange(preset.id)}
+                    className={`group rounded-[13px] border p-2 text-left transition-all ${
+                      selected
+                        ? 'border-ios-blue/70 bg-gradient-to-br from-ios-blue/25 via-ios-cyan/10 to-transparent shadow-[0_6px_16px_rgba(10,132,255,0.22),inset_0_1px_0_rgba(255,255,255,0.22)]'
+                        : 'border-white/10 bg-black/30 hover:border-white/20 hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`truncate text-[11px] font-semibold ${
+                          selected ? 'text-white' : 'text-slate-200'
+                        }`}
+                      >
+                        {preset.shortName}
+                      </span>
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          selected ? 'bg-ios-cyan shadow-[0_0_6px_#5AC8FA]' : 'bg-white/20'
+                        }`}
+                      />
+                    </div>
+                    <p className="mt-0.5 truncate text-[9px] text-slate-400">{preset.subtitle}</p>
+                    <p className="mt-1 font-mono text-[8px] text-ios-cyan/85">{preset.coordsLabel}</p>
+                  </button>
+                );
+              })}
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
               {(['north', 'south', 'west', 'east'] as const).map((dir) => (

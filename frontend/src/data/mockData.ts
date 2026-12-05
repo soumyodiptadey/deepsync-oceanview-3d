@@ -10,22 +10,34 @@ import type {
 export const REGION_PRESETS: RegionPreset[] = [
   {
     id: 'northern-io',
+    shortName: 'Northern IO',
     label: 'Northern Indian Ocean (4°N–22°N, 60°E–92°E)',
+    subtitle: 'Chagos–Laccadive & Peninsula',
+    coordsLabel: '4°–22°N · 60°–92°E',
     bbox: { north: 22, south: 4, east: 92, west: 60 }
   },
   {
     id: 'arabian-sea',
+    shortName: 'Arabian Sea',
     label: 'Arabian Sea Upwelling (6°N–24°N, 55°E–77°E)',
+    subtitle: 'Murray Ridge & Oman Shelf',
+    coordsLabel: '6°–24°N · 55°–77°E',
     bbox: { north: 24, south: 6, east: 77, west: 55 }
   },
   {
     id: 'bay-of-bengal',
+    shortName: 'Bay of Bengal',
     label: 'Bay of Bengal Basin (5°N–22°N, 78°E–95°E)',
+    subtitle: 'Bengal Fan & Andaman Arc',
+    coordsLabel: '5°–22°N · 78°–95°E',
     bbox: { north: 22, south: 5, east: 95, west: 78 }
   },
   {
     id: 'equatorial-io',
+    shortName: 'Equatorial IO',
     label: 'Equatorial Indian Ocean (6°S–8°N, 55°E–94°E)',
+    subtitle: 'Maldives Atolls & Carlsberg',
+    coordsLabel: '6°S–8°N · 55°–94°E',
     bbox: { north: 8, south: -6, east: 94, west: 55 }
   }
 ];

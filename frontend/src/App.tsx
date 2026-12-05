@@ -21,7 +21,7 @@ import {
   DepthLegend,
   MapSymbolsLegend,
   ProbeReadoutPill,
-  RegionLabels,
+  QuickRegionBar,
   ViewerToolbar
 } from './components/ViewerOverlays';
 import {
@@ -45,12 +45,15 @@ import type {
   ComparisonReadout,
   CurrentVector,
   DatasetDefinition,
+  DepthProfilePoint,
   GliderTrack,
+  GraphicsQuality,
   GridPoint,
   LayerToggles,
   MobileSheet,
   ModelSubset,
   NotificationItem,
+  StudyRegionId,
   VariableKind,
   ViewerTool
 } from './types';
@@ -84,8 +87,22 @@ export default function App() {
   const [depth, setDepth] = useState(500);
   const deferredDepth = useDeferredValue(depth);
 
-  const [regionId, setRegionId] = useState(REGION_PRESETS[0].id);
+  const [regionId, setRegionId] = useState<StudyRegionId>(REGION_PRESETS[0].id);
   const [bbox, setBbox] = useState<BoundingBox>(REGION_PRESETS[0].bbox);
+
+  const [quality, setQuality] = useState<GraphicsQuality>(() => {
+    try {
+      const saved = localStorage.getItem('deepsync_gfx_quality') as GraphicsQuality | null;
+      if (saved === 'eco' || saved === 'balanced' || saved === 'ultra') return saved;
+    } catch {}
+    if (typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) {
+      return 'eco';
+    }
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      return 'eco';
+    }
+    return 'balanced';
+  });
 
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(false);
@@ -109,7 +126,8 @@ export default function App() {
     showArgoObservations: true,
     showGliderTracks: true,
     showModelField: true,
-    showCurrents: true
+    showCurrents: true,
+    showLandmarks: true
   });
 
   const [floats, setFloats] = useState<ArgoFloat[]>([]);
@@ -362,6 +380,31 @@ export default function App() {
         ? `${floats.length} Argo profiles`
         : 'No grid loaded';
 
+  const activeRegionPreset = REGION_PRESETS.find((r) => r.id === regionId);
+  const activeRegionName = activeRegionPreset?.shortName ?? 'Custom Basin';
+
+  const handleSelectRegionPreset = useCallback((nextId: string) => {
+    const found = REGION_PRESETS.find((r) => r.id === nextId);
+    if (found) {
+      setRegionId(found.id);
+      setBbox(found.bbox);
+      setProbedPoint(null);
+      setMeasurePoints([]);
+      setMeasureSummary(null);
+    }
+  }, []);
+
+  const handleQualityChange = useCallback(
+    (nextQuality: GraphicsQuality) => {
+      setQuality(nextQuality);
+      try {
+        localStorage.setItem('deepsync_gfx_quality', nextQuality);
+      } catch {}
+      pushNotice('Graphics Profile', `Switched 3D engine to ${nextQuality.toUpperCase()} mode.`, 'info');
+    },
+    [pushNotice]
+  );
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden text-[13px]">
       <TopNavBar
@@ -372,6 +415,7 @@ export default function App() {
         }}
         dateTimeLabel={currentDateLabel}
         connectionLabel={dataLoading ? 'Syncing INCOIS' : 'INCOIS Ready'}
+        activeRegionName={activeRegionName}
         isFetching={dataLoading}
         notifications={notifications}
         onClearNotifications={() => setNotifications([])}
@@ -379,6 +423,8 @@ export default function App() {
         onPaletteChange={setPalette}
         percentileClip={percentileClip}
         onTogglePercentileClip={() => setPercentileClip((v) => !v)}
+        quality={quality}
+        onQualityChange={handleQualityChange}
         user={user}
         onSignedIn={(signed) => {
           setUser(signed);
@@ -431,7 +477,7 @@ export default function App() {
       <div
         className={
           activeTab === 'explore'
-            ? 'relative flex min-h-0 flex-1 gap-3 p-2.5 pb-16 md:p-3 md:pb-3'
+            ? 'relative flex min-h-0 flex-1 gap-3 p-2.5 pb-[72px] md:p-3 md:pb-3'
             : 'hidden'
         }
       >
@@ -449,15 +495,10 @@ export default function App() {
               onDepthChange={setDepth}
               regionId={regionId}
               bbox={bbox}
-              onRegionPresetChange={(nextId) => {
-                const found = REGION_PRESETS.find((r) => r.id === nextId);
-                if (found) {
-                  setRegionId(found.id);
-                  setBbox(found.bbox);
-                }
-              }}
+              onRegionPresetChange={handleSelectRegionPreset}
               onCustomBboxChange={(next) => {
                 if (next.north > next.south && next.east > next.west) {
+                  setRegionId('custom');
                   setBbox(next);
                 }
               }}
@@ -484,6 +525,7 @@ export default function App() {
           <main className="flex min-w-0 flex-1 flex-col gap-2.5">
             <div className="ios-glass relative flex-1 overflow-hidden rounded-[24px]">
               <OceanCanvas
+                regionId={regionId}
                 bbox={bbox}
                 floats={floats}
                 gliders={gliders}
@@ -514,6 +556,8 @@ export default function App() {
                 tool={tool}
                 palette={palette}
                 percentileClip={percentileClip}
+                quality={quality}
+                active={activeTab === 'explore'}
                 measurePoints={measurePoints}
                 onAddMeasurePoint={(pt, summary) => {
                   setMeasurePoints((prev) => (prev.length >= 2 ? [pt] : [...prev, pt]));
@@ -521,7 +565,11 @@ export default function App() {
                 }}
               />
 
-              <RegionLabels bbox={bbox} />
+              <QuickRegionBar
+                regionId={regionId}
+                bbox={bbox}
+                onSelectRegion={handleSelectRegionPreset}
+              />
               {activeVariableDef ? (
                 <DepthLegend
                   variable={activeVariableDef}
@@ -562,20 +610,11 @@ export default function App() {
                 }}
               />
 
-              {/* Top-left Dynamic Region Pill */}
-              <div className="ios-pill absolute left-3.5 top-3.5 flex items-center gap-2 rounded-full px-3 py-1.5">
-                <span className="h-2 w-2 rounded-full bg-ios-cyan shadow-[0_0_8px_#5AC8FA]" />
-                <span className="text-[9px] font-semibold tracking-[0.12em] text-white">INDIAN OCEAN</span>
-                <span className="hidden font-mono text-[9px] text-slate-400 sm:inline">
-                  {bbox.south}°–{bbox.north}°N · {bbox.west}°–{bbox.east}°E
-                </span>
-              </div>
-
-              {/* Bottom-right Active Dataset Status Pill */}
-              <div className="ios-glass absolute bottom-3.5 right-3.5 hidden max-w-[330px] rounded-[16px] px-3 py-2 sm:block">
+              {/* Bottom-right Active Dataset & Basin Geography Pill */}
+              <div className="ios-glass absolute bottom-3.5 right-3.5 hidden max-w-[330px] rounded-[18px] px-3 py-2 sm:block">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-ios-blue/20 px-2 py-0.5 text-[8px] font-semibold uppercase text-ios-cyan">
-                    Active
+                  <span className="rounded-full bg-ios-blue/25 px-2 py-0.5 text-[8px] font-semibold uppercase text-ios-cyan">
+                    {activeRegionName}
                   </span>
                   <p className="truncate text-[10px] font-medium text-white">{selectedDataset?.title}</p>
                 </div>
@@ -687,15 +726,10 @@ export default function App() {
                       onDepthChange={setDepth}
                       regionId={regionId}
                       bbox={bbox}
-                      onRegionPresetChange={(nextId) => {
-                        const found = REGION_PRESETS.find((r) => r.id === nextId);
-                        if (found) {
-                          setRegionId(found.id);
-                          setBbox(found.bbox);
-                        }
-                      }}
+                      onRegionPresetChange={handleSelectRegionPreset}
                       onCustomBboxChange={(next) => {
                         if (next.north > next.south && next.east > next.west) {
+                          setRegionId('custom');
                           setBbox(next);
                         }
                       }}
@@ -750,10 +784,10 @@ export default function App() {
           )}
         </div>
 
-      {/* Mobile Native iOS Bottom Tab Bar (< md) */}
+      {/* Mobile Native iOS 26 Floating Liquid Glass Pill Dock (< md) */}
       <nav
         aria-label="Mobile Navigation"
-        className="fixed inset-x-0 bottom-0 z-40 flex h-[58px] items-center justify-around border-t border-white/12 bg-[#050d18]/85 px-4 backdrop-blur-2xl md:hidden"
+        className="ios-glass fixed inset-x-3 bottom-2.5 z-40 flex h-[54px] items-center justify-around rounded-full px-2 md:hidden"
       >
         {[
           { id: 'explore' as AppTab, label: 'Explore', icon: LayoutDashboard },
@@ -768,12 +802,14 @@ export default function App() {
                 setActiveTab(id);
                 setMobileSheet('none');
               }}
-              className={`flex flex-col items-center gap-0.5 px-4 py-1 ${
-                active ? 'text-ios-blue' : 'text-slate-400'
+              className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1.5 transition-all ${
+                active
+                  ? 'bg-ios-blue/20 text-ios-cyan shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Icon size={18} />
-              <span className="text-[10px] font-medium">{label}</span>
+              <Icon size={17} />
+              <span className="text-[10px] font-semibold">{label}</span>
             </button>
           );
         })}

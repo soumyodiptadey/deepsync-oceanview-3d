@@ -5,6 +5,8 @@ export type AppTab = 'explore' | 'compare' | 'catalog';
 export type ViewerTool = 'select' | 'pan' | 'measure';
 export type CameraPreset = '3d' | 'top' | 'side';
 export type ColorPaletteId = 'thermal' | 'viridis' | 'chlorophyll';
+export type GraphicsQuality = 'eco' | 'balanced' | 'ultra';
+export type StudyRegionId = 'northern-io' | 'arabian-sea' | 'bay-of-bengal' | 'equatorial-io' | 'custom';
 export type MobileSheet = 'none' | 'controls' | 'inspector';
 
 export interface BoundingBox {
@@ -14,9 +16,20 @@ export interface BoundingBox {
   west: number;
 }
 
+export interface RegionLandmark {
+  name: string;
+  lat: number;
+  lon: number;
+  depthM?: number;
+  kind: 'ridge' | 'trench' | 'canyon' | 'atoll' | 'delta' | 'upwelling' | 'arc';
+}
+
 export interface RegionPreset {
-  id: string;
+  id: StudyRegionId;
+  shortName: string;
   label: string;
+  subtitle: string;
+  coordsLabel: string;
   bbox: BoundingBox;
 }
 
@@ -98,6 +111,7 @@ export interface LayerToggles {
   showGliderTracks: boolean;
   showModelField: boolean;
   showCurrents: boolean;
+  showLandmarks: boolean;
 }
 
 export interface DepthProfilePoint {

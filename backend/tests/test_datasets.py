@@ -138,11 +138,14 @@ class DatasetCatalogTests(unittest.TestCase):
         self.assertEqual(bad.status_code, 422)
 
     def test_auth_register_and_login_flow(self):
+        import uuid
+
+        unique_email = f"ravi.menon.{uuid.uuid4().hex[:8]}@incois.gov.in"
         reg = self.client.post(
             "/api/v1/auth/register",
             json={
                 "name": "Ravi Menon",
-                "email": "ravi.menon@incois.gov.in",
+                "email": unique_email,
                 "password": "ocean-password-1",
                 "organization": "INCOIS",
             },
@@ -155,7 +158,7 @@ class DatasetCatalogTests(unittest.TestCase):
             "/api/v1/auth/register",
             json={
                 "name": "Ravi Menon",
-                "email": "ravi.menon@incois.gov.in",
+                "email": unique_email,
                 "password": "ocean-password-1",
             },
         )
@@ -163,13 +166,13 @@ class DatasetCatalogTests(unittest.TestCase):
 
         wrong = self.client.post(
             "/api/v1/auth/login",
-            json={"email": "ravi.menon@incois.gov.in", "password": "wrong"},
+            json={"email": unique_email, "password": "wrong"},
         )
         self.assertEqual(wrong.status_code, 401)
 
         ok = self.client.post(
             "/api/v1/auth/login",
-            json={"email": "ravi.menon@incois.gov.in", "password": "ocean-password-1"},
+            json={"email": unique_email, "password": "ocean-password-1"},
         )
         self.assertEqual(ok.status_code, 200)
         self.assertEqual(ok.json()["name"], "Ravi Menon")

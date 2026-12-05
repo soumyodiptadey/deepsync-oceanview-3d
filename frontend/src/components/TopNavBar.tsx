@@ -20,13 +20,14 @@ import {
   X
 } from 'lucide-react';
 import { loginAccount, registerAccount, signInSession } from '../api/client';
-import type { AppTab, AuthUser, ColorPaletteId, NotificationItem } from '../types';
+import type { AppTab, AuthUser, ColorPaletteId, GraphicsQuality, NotificationItem } from '../types';
 
 interface TopNavBarProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
   dateTimeLabel: string;
   connectionLabel: string;
+  activeRegionName: string;
   isFetching: boolean;
   notifications: NotificationItem[];
   onClearNotifications: () => void;
@@ -34,6 +35,8 @@ interface TopNavBarProps {
   onPaletteChange: (p: ColorPaletteId) => void;
   percentileClip: boolean;
   onTogglePercentileClip: () => void;
+  quality: GraphicsQuality;
+  onQualityChange: (q: GraphicsQuality) => void;
   user: AuthUser | null;
   onSignedIn: (user: AuthUser) => void;
   onSignOut: () => void;
@@ -67,6 +70,7 @@ export default function TopNavBar({
   onTabChange,
   dateTimeLabel,
   connectionLabel,
+  activeRegionName,
   isFetching,
   notifications,
   onClearNotifications,
@@ -74,6 +78,8 @@ export default function TopNavBar({
   onPaletteChange,
   percentileClip,
   onTogglePercentileClip,
+  quality,
+  onQualityChange,
   user,
   onSignedIn,
   onSignOut
@@ -250,7 +256,7 @@ export default function TopNavBar({
 
       {/* Right: Dynamic Island Pill, Notifications, Settings, Sign Up & Log In */}
       <div className="flex items-center gap-1.5 md:gap-2.5">
-        <div className="hidden items-center gap-2 rounded-full border border-white/12 bg-black/45 px-3 py-1.5 backdrop-blur-xl xl:flex">
+        <div className="ios-dynamic-island hidden items-center gap-2 rounded-full px-3.5 py-1.5 xl:flex">
           <span className="relative flex h-2 w-2">
             <span
               className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${
@@ -265,9 +271,14 @@ export default function TopNavBar({
           </span>
           <span className="text-[11px] font-medium text-slate-100">{connectionLabel}</span>
           <span className="h-3 w-px bg-white/15" />
+          <span className="text-[10px] font-semibold text-ios-cyan">{activeRegionName}</span>
+          <span className="h-3 w-px bg-white/15" />
           <span className="flex items-center gap-1 font-mono text-[10px] tabular-nums text-slate-400">
             <Database size={11} className="text-ios-cyan" />
             {dateTimeLabel}
+          </span>
+          <span className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[9px] uppercase text-slate-200">
+            {quality}
           </span>
         </div>
 
@@ -398,6 +409,40 @@ export default function TopNavBar({
             </button>
           </div>
           <div className="space-y-3">
+            <div className="ios-popover-card rounded-[16px] p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  3D Graphics & FPS
+                </p>
+                <span className="font-mono text-[9px] uppercase text-ios-cyan">{quality}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-black/35 p-1">
+                {(
+                  [
+                    ['eco', 'Eco'],
+                    ['balanced', 'Balanced'],
+                    ['ultra', 'Ultra']
+                  ] as Array<[GraphicsQuality, string]>
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => onQualityChange(id)}
+                    className={`rounded-lg py-1.5 text-[11px] font-medium ${
+                      quality === id ? 'bg-ios-blue text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[10px] text-slate-400">
+                {quality === 'eco'
+                  ? 'Lightweight DPR 1.0 & fast shaders for smooth mid-end / mobile performance.'
+                  : quality === 'balanced'
+                    ? 'Adaptive resolution, sunlit caustics, and smooth 60fps on mid-end GPUs.'
+                    : 'Full-detail bathymetric contours, capillary wave glitter & high-density mesh.'}
+              </p>
+            </div>
             <div className="ios-popover-card rounded-[16px] p-3">
               <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Color Scale
